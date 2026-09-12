@@ -5,7 +5,7 @@ import (
 
 	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/jedib0t/go-pretty/v6/text"
-	"github.com/otuschhoff/tabular"
+	"github.com/otuschhoff/tblx"
 )
 
 func TestFromPrettyRows(t *testing.T) {
@@ -22,7 +22,7 @@ func TestRowPainterAdapter(t *testing.T) {
 		}
 		return nil
 	})
-	if got := painter(tabular.Row{"volume", "off"}); got != tabular.ToneMuted {
+	if got := painter(tblx.Row{"volume", "off"}); got != tblx.ToneMuted {
 		t.Fatalf("adapted row tone = %q", got)
 	}
 }

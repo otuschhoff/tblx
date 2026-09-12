@@ -38,7 +38,7 @@ func AssertExternalImports(t *testing.T, allowed ...string) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if !strings.Contains(strings.SplitN(path, "/", 2)[0], ".") || path == "github.com/otuschhoff/tabular" || strings.HasPrefix(path, "github.com/otuschhoff/tabular/") {
+				if !strings.Contains(strings.SplitN(path, "/", 2)[0], ".") || path == "github.com/otuschhoff/tblx" || strings.HasPrefix(path, "github.com/otuschhoff/tblx/") {
 					continue
 				}
 				if _, ok := allow[path]; !ok {

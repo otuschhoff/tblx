@@ -1,7 +1,7 @@
 package export
 
 import (
-	"github.com/otuschhoff/tabular"
+	"github.com/otuschhoff/tblx"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,7 +10,7 @@ import (
 func TestWriteAllPreservesMultiTableLayout(t *testing.T) {
 	directory := t.TempDir()
 	path := filepath.Join(directory, "tables.csv")
-	models := []tabular.Table{{Title: "First", Columns: tabular.TextColumns("A"), Rows: []tabular.Row{{"1"}}}, {Title: "Second", Columns: tabular.TextColumns("B"), Rows: []tabular.Row{{"2"}}}}
+	models := []tblx.Table{{Title: "First", Columns: tblx.TextColumns("A"), Rows: []tblx.Row{{"1"}}}, {Title: "Second", Columns: tblx.TextColumns("B"), Rows: []tblx.Row{{"2"}}}}
 	options := Options{CSV: path}
 	if formats := options.Requested(); len(formats) != 1 || formats[0] != CSV {
 		t.Fatalf("requested formats = %#v", formats)

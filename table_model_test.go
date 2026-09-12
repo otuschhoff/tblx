@@ -1,4 +1,4 @@
-package tabular
+package tblx
 
 import (
 	"github.com/jedib0t/go-pretty/v6/text"

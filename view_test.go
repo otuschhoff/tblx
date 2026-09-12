@@ -1,4 +1,4 @@
-package tabular
+package tblx
 
 import (
 	"reflect"

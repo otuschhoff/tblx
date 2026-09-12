@@ -1,28 +1,28 @@
 package export
 
-import "github.com/otuschhoff/tabular"
+import "github.com/otuschhoff/tblx"
 
-type Format = tabular.ExportFormat
-type Options = tabular.ExportOptions
-type Data = tabular.ExportData
-type HTMLTheme = tabular.HTMLTheme
+type Format = tblx.ExportFormat
+type Options = tblx.ExportOptions
+type Data = tblx.ExportData
+type HTMLTheme = tblx.HTMLTheme
 
 const (
-	CSV   Format = tabular.ExportCSV
-	JSON  Format = tabular.ExportJSON
-	JSONL Format = tabular.ExportJSONL
-	HTML  Format = tabular.ExportHTML
-	XLSX  Format = tabular.ExportXLSX
+	CSV   Format = tblx.ExportCSV
+	JSON  Format = tblx.ExportJSON
+	JSONL Format = tblx.ExportJSONL
+	HTML  Format = tblx.ExportHTML
+	XLSX  Format = tblx.ExportXLSX
 )
 
-var Formats = tabular.ExportFormats
-var DefaultHTMLTheme = tabular.DefaultHTMLTheme
+var Formats = tblx.ExportFormats
+var DefaultHTMLTheme = tblx.DefaultHTMLTheme
 
-func Write(model tabular.Table, options Options) error { return tabular.Export(model, options) }
-func WriteAll(models []tabular.Table, options Options) error {
-	return tabular.ExportTables(models, options)
+func Write(model tblx.Table, options Options) error { return tblx.Export(model, options) }
+func WriteAll(models []tblx.Table, options Options) error {
+	return tblx.ExportTables(models, options)
 }
 func ResolvePath(value, name string, format Format) string {
-	return tabular.ResolveExportPath(value, name, format)
+	return tblx.ResolveExportPath(value, name, format)
 }
-func Keys(headers []string) []string { return tabular.ExportKeys(headers) }
+func Keys(headers []string) []string { return tblx.ExportKeys(headers) }

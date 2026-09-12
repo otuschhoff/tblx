@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/otuschhoff/tabular"
+	"github.com/otuschhoff/tblx"
 )
 
 //go:generate go run ./internal/generate
@@ -76,7 +76,7 @@ type Payload struct {
 	CellLinks [][]string `json:"cellLinks,omitempty"`
 }
 
-func PayloadFor(model tabular.Table) Payload {
+func PayloadFor(model tblx.Table) Payload {
 	model = visibleTable(model)
 	data := model.ExportData()
 	rows := data.Rows
@@ -87,7 +87,7 @@ func PayloadFor(model tabular.Table) Payload {
 	columns := make([]Column, len(model.Columns))
 	for index, column := range model.Columns {
 		kind := Kind(column.Kind)
-		if column.Kind == tabular.KindText {
+		if column.Kind == tblx.KindText {
 			kind = inferKind(model, index, column)
 		}
 		graph := payloadGraph(column.Graph)
@@ -99,7 +99,7 @@ func PayloadFor(model tabular.Table) Payload {
 		}
 		columns[index] = Column{
 			Key:             data.Keys[index],
-			Header:          tabular.StripANSI(column.Header),
+			Header:          tblx.StripANSI(column.Header),
 			Align:           payloadAlign(column),
 			Kind:            kind,
 			HiddenByDefault: column.GUI.HiddenByDefault,
@@ -114,13 +114,13 @@ func PayloadFor(model tabular.Table) Payload {
 		toneRows[rowIndex] = make([]Tone, len(model.Columns))
 		linkRows[rowIndex] = make([]string, len(model.Columns))
 		for columnIndex, value := range row {
-			cell, ok := value.(tabular.Cell)
+			cell, ok := value.(tblx.Cell)
 			if !ok {
 				continue
 			}
 			toneRows[rowIndex][columnIndex] = Tone(cell.Tone)
 			linkRows[rowIndex][columnIndex] = cell.Link
-			hasTones = hasTones || cell.Tone != tabular.ToneDefault
+			hasTones = hasTones || cell.Tone != tblx.ToneDefault
 			hasLinks = hasLinks || cell.Link != ""
 		}
 	}
@@ -138,32 +138,32 @@ func PayloadFor(model tabular.Table) Payload {
 	return Payload{Version: Version, Title: data.Title, Columns: columns, Rows: rows, Footer: footer, Stats: Stats{TotalRows: len(rows)}, CellTones: toneRows, CellLinks: linkRows}
 }
 
-func (payload Payload) Table() tabular.Table {
-	columns := make([]tabular.Column, len(payload.Columns))
+func (payload Payload) Table() tblx.Table {
+	columns := make([]tblx.Column, len(payload.Columns))
 	for index, column := range payload.Columns {
-		columns[index] = tabular.Column{
+		columns[index] = tblx.Column{
 			Key:    column.Key,
 			Header: column.Header,
 			Kind:   coreKind(column.Kind),
 			Align:  coreAlign(column.Align),
-			GUI:    tabular.GUIColumnHints{HiddenByDefault: column.HiddenByDefault},
+			GUI:    tblx.GUIColumnHints{HiddenByDefault: column.HiddenByDefault},
 			Graph:  coreGraph(column.Graph),
 		}
 	}
-	rows := make([]tabular.Row, len(payload.Rows))
+	rows := make([]tblx.Row, len(payload.Rows))
 	for rowIndex, values := range payload.Rows {
 		rows[rowIndex] = payloadRow(values, payload.CellTones, payload.CellLinks, rowIndex)
 	}
-	footer := make(tabular.Row, len(payload.Footer))
+	footer := make(tblx.Row, len(payload.Footer))
 	for index, value := range payload.Footer {
 		footer[index] = value
 	}
-	return tabular.Table{Title: payload.Title, Columns: columns, Rows: rows, Footer: footer}
+	return tblx.Table{Title: payload.Title, Columns: columns, Rows: rows, Footer: footer}
 }
 
-func Table(payload Payload) tabular.Table { return payload.Table() }
+func Table(payload Payload) tblx.Table { return payload.Table() }
 
-func visibleTable(model tabular.Table) tabular.Table {
+func visibleTable(model tblx.Table) tblx.Table {
 	visible := make([]int, 0, len(model.Columns))
 	for index, column := range model.Columns {
 		if !column.Hidden {
@@ -173,15 +173,15 @@ func visibleTable(model tabular.Table) tabular.Table {
 	if len(visible) == len(model.Columns) {
 		return model
 	}
-	columns := make([]tabular.Column, len(visible))
+	columns := make([]tblx.Column, len(visible))
 	for index, source := range visible {
 		columns[index] = model.Columns[source]
 	}
-	projectRow := func(row tabular.Row) tabular.Row {
+	projectRow := func(row tblx.Row) tblx.Row {
 		if row == nil {
 			return nil
 		}
-		projected := make(tabular.Row, len(visible))
+		projected := make(tblx.Row, len(visible))
 		for index, source := range visible {
 			if source < len(row) {
 				projected[index] = row[source]
@@ -189,9 +189,9 @@ func visibleTable(model tabular.Table) tabular.Table {
 		}
 		return projected
 	}
-	rows := make([]tabular.Row, 0, len(model.Rows))
+	rows := make([]tblx.Row, 0, len(model.Rows))
 	for _, row := range model.Rows {
-		if !tabular.IsSeparatorRow(row) {
+		if !tblx.IsSeparatorRow(row) {
 			rows = append(rows, projectRow(row))
 		}
 	}
@@ -201,60 +201,60 @@ func visibleTable(model tabular.Table) tabular.Table {
 	return model
 }
 
-func payloadAlign(column tabular.Column) Align {
+func payloadAlign(column tblx.Column) Align {
 	align := column.Align
-	if align == tabular.AlignAuto {
+	if align == tblx.AlignAuto {
 		switch column.Kind {
-		case tabular.KindNumber, tabular.KindBytes, tabular.KindPercent, tabular.KindDuration:
-			align = tabular.AlignRight
+		case tblx.KindNumber, tblx.KindBytes, tblx.KindPercent, tblx.KindDuration:
+			align = tblx.AlignRight
 		default:
-			align = tabular.AlignLeft
+			align = tblx.AlignLeft
 		}
 	}
 	switch align {
-	case tabular.AlignRight:
+	case tblx.AlignRight:
 		return AlignRight
-	case tabular.AlignCenter:
+	case tblx.AlignCenter:
 		return AlignCenter
 	default:
 		return AlignLeft
 	}
 }
 
-func payloadGraph(graph *tabular.GraphHints) *Graph {
+func payloadGraph(graph *tblx.GraphHints) *Graph {
 	if graph == nil {
 		return nil
 	}
 	return &Graph{Of: graph.Of, Max: graph.Max, Warn: graph.Warn, Critical: graph.Critical}
 }
 
-func coreGraph(graph *Graph) *tabular.GraphHints {
+func coreGraph(graph *Graph) *tblx.GraphHints {
 	if graph == nil {
 		return nil
 	}
-	return &tabular.GraphHints{Of: graph.Of, Max: graph.Max, Warn: graph.Warn, Critical: graph.Critical}
+	return &tblx.GraphHints{Of: graph.Of, Max: graph.Max, Warn: graph.Warn, Critical: graph.Critical}
 }
 
-func coreAlign(align Align) tabular.Align {
+func coreAlign(align Align) tblx.Align {
 	switch align {
 	case AlignRight:
-		return tabular.AlignRight
+		return tblx.AlignRight
 	case AlignCenter:
-		return tabular.AlignCenter
+		return tblx.AlignCenter
 	default:
-		return tabular.AlignLeft
+		return tblx.AlignLeft
 	}
 }
 
-func coreKind(kind Kind) tabular.Kind {
+func coreKind(kind Kind) tblx.Kind {
 	if kind == KindText {
-		return tabular.KindText
+		return tblx.KindText
 	}
-	return tabular.Kind(kind)
+	return tblx.Kind(kind)
 }
 
-func payloadRow(values []string, tones [][]Tone, links [][]string, rowIndex int) tabular.Row {
-	row := make(tabular.Row, len(values))
+func payloadRow(values []string, tones [][]Tone, links [][]string, rowIndex int) tblx.Row {
+	row := make(tblx.Row, len(values))
 	for columnIndex, value := range values {
 		var tone Tone
 		if rowIndex < len(tones) && columnIndex < len(tones[rowIndex]) {
@@ -265,7 +265,7 @@ func payloadRow(values []string, tones [][]Tone, links [][]string, rowIndex int)
 			link = links[rowIndex][columnIndex]
 		}
 		if tone != ToneDefault || link != "" {
-			row[columnIndex] = tabular.Cell{Text: value, Tone: tabular.Tone(tone), Link: link}
+			row[columnIndex] = tblx.Cell{Text: value, Tone: tblx.Tone(tone), Link: link}
 		} else {
 			row[columnIndex] = value
 		}
@@ -273,7 +273,7 @@ func payloadRow(values []string, tones [][]Tone, links [][]string, rowIndex int)
 	return row
 }
 
-func inferKind(model tabular.Table, index int, column tabular.Column) Kind {
+func inferKind(model tblx.Table, index int, column tblx.Column) Kind {
 	if column.Graph != nil || column.CLI.WidthMin > 0 && column.CLI.WidthMin == column.CLI.WidthMax {
 		return KindGraph
 	}
@@ -283,7 +283,7 @@ func inferKind(model tabular.Table, index int, column tabular.Column) Kind {
 			if index >= len(row) {
 				continue
 			}
-			cell := strings.ToUpper(strings.TrimSpace(tabular.StripANSI(cellText(row[index]))))
+			cell := strings.ToUpper(strings.TrimSpace(tblx.StripANSI(cellText(row[index]))))
 			if cell == "" || cell == "-" {
 				continue
 			}
@@ -303,7 +303,7 @@ func inferKind(model tabular.Table, index int, column tabular.Column) Kind {
 		if index >= len(row) {
 			continue
 		}
-		cell := strings.ToLower(strings.TrimSpace(tabular.StripANSI(cellText(row[index]))))
+		cell := strings.ToLower(strings.TrimSpace(tblx.StripANSI(cellText(row[index]))))
 		if cell == "" || cell == "-" {
 			continue
 		}
@@ -325,7 +325,7 @@ func inferKind(model tabular.Table, index int, column tabular.Column) Kind {
 }
 
 func cellText(value any) string {
-	if cell, ok := value.(tabular.Cell); ok {
+	if cell, ok := value.(tblx.Cell); ok {
 		return cell.TextValue()
 	}
 	return fmt.Sprint(value)

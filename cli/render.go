@@ -4,17 +4,17 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/otuschhoff/tabular"
-	"github.com/otuschhoff/tabular/ansi"
+	"github.com/otuschhoff/tblx"
+	"github.com/otuschhoff/tblx/ansi"
 )
 
 type Options struct {
-	Style tabular.Style
+	Style tblx.Style
 	Color bool
 }
 
-func Render(model tabular.Table, options Options) string {
-	if options.Style != tabular.StyleDefault {
+func Render(model tblx.Table, options Options) string {
+	if options.Style != tblx.StyleDefault {
 		model.CLI.Style = string(options.Style)
 	}
 	rendered := model.Render()
@@ -23,7 +23,7 @@ func Render(model tabular.Table, options Options) string {
 	}
 	return rendered
 }
-func RenderTo(writer io.Writer, model tabular.Table, options Options) {
+func RenderTo(writer io.Writer, model tblx.Table, options Options) {
 	if rendered := Render(model, options); rendered != "" {
 		fmt.Fprintln(writer, rendered)
 	}

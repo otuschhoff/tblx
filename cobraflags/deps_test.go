@@ -1,7 +1,7 @@
 package cobraflags
 
 import (
-	"github.com/otuschhoff/tabular/internal/deptest"
+	"github.com/otuschhoff/tblx/internal/deptest"
 	"testing"
 )
 

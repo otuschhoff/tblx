@@ -12,7 +12,7 @@ import (
 	"text/template"
 
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/otuschhoff/tabular/guimodel"
+	"github.com/otuschhoff/tblx/guimodel"
 )
 
 var (
@@ -96,7 +96,7 @@ func generate() (map[string][]byte, error) {
 		return nil, err
 	}
 	schema.Schema = "https://json-schema.org/draft/2020-12/schema"
-	schema.Title = "Tabular GUI payload v1"
+	schema.Title = "Tblx GUI payload v1"
 	version := any(guimodel.Version)
 	schema.Properties["version"].Const = &version
 	schemaJSON, err := json.MarshalIndent(schema, "", "  ")

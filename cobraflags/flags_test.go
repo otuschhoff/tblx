@@ -1,7 +1,7 @@
 package cobraflags
 
 import (
-	"github.com/otuschhoff/tabular"
+	"github.com/otuschhoff/tblx"
 	"github.com/spf13/cobra"
 	"testing"
 )
@@ -9,10 +9,10 @@ import (
 func TestAddExportFlagsPreservesBespokeFormats(t *testing.T) {
 	cmd := &cobra.Command{Use: "demo"}
 	var bespoke string
-	cmd.Flags().StringVar(&bespoke, tabular.ExportXLSX.FlagName(), "", "bespoke")
-	options := tabular.ExportOptions{}
+	cmd.Flags().StringVar(&bespoke, tblx.ExportXLSX.FlagName(), "", "bespoke")
+	options := tblx.ExportOptions{}
 	AddExportFlags(cmd, &options)
-	if cmd.Flags().Lookup(tabular.ExportXLSX.FlagName()).Usage != "bespoke" || cmd.Flags().Lookup(tabular.ExportCSV.FlagName()).NoOptDefVal != "auto" {
+	if cmd.Flags().Lookup(tblx.ExportXLSX.FlagName()).Usage != "bespoke" || cmd.Flags().Lookup(tblx.ExportCSV.FlagName()).NoOptDefVal != "auto" {
 		t.Fatal("export flags were not registered compatibly")
 	}
 }
@@ -20,7 +20,7 @@ func TestAddViewFlagsRegistersAndRespectsExistingFlags(t *testing.T) {
 	cmd := &cobra.Command{Use: "demo"}
 	var state []string
 	cmd.Flags().StringArrayVarP(&state, "state", "S", nil, "state")
-	options := tabular.ViewOptions{}
+	options := tblx.ViewOptions{}
 	AddViewFlags(cmd, &options)
 	if flag := cmd.Flags().Lookup(SortFlagName); flag == nil || flag.Shorthand != "" {
 		t.Fatalf("sort flag = %+v", flag)

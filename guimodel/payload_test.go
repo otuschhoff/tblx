@@ -6,19 +6,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/otuschhoff/tabular"
+	"github.com/otuschhoff/tblx"
 )
 
 func TestPayloadForV1ProjectionAndRoundTrip(t *testing.T) {
-	model := tabular.Table{
+	model := tblx.Table{
 		Title: "Volumes",
-		Columns: []tabular.Column{
+		Columns: []tblx.Column{
 			{Key: "name", Header: "NAME"},
-			{Key: "used", Header: "USED", Kind: tabular.KindBytes, Align: tabular.AlignRight},
-			{Key: "graph", Header: "GRAPH", Kind: tabular.KindGraph, Graph: &tabular.GraphHints{Of: "used", Max: 100, Warn: 70, Critical: 90}},
+			{Key: "used", Header: "USED", Kind: tblx.KindBytes, Align: tblx.AlignRight},
+			{Key: "graph", Header: "GRAPH", Kind: tblx.KindGraph, Graph: &tblx.GraphHints{Of: "used", Max: 100, Warn: 70, Critical: 90}},
 		},
-		Rows:   []tabular.Row{{tabular.Cell{Text: "vol1", Link: "object://vol1"}, tabular.Cell{Text: "80 GB", Tone: tabular.ToneWarning}, "========"}},
-		Footer: tabular.Row{"TOTAL", "80 GB", ""},
+		Rows:   []tblx.Row{{tblx.Cell{Text: "vol1", Link: "object://vol1"}, tblx.Cell{Text: "80 GB", Tone: tblx.ToneWarning}, "========"}},
+		Footer: tblx.Row{"TOTAL", "80 GB", ""},
 	}
 	payload := PayloadFor(model)
 	if payload.Version != Version || payload.Stats.TotalRows != 1 {
@@ -34,15 +34,15 @@ func TestPayloadForV1ProjectionAndRoundTrip(t *testing.T) {
 	if roundTrip.Columns[2].Graph == nil || roundTrip.Columns[2].Graph.Warn != 70 {
 		t.Fatalf("round-trip graph = %#v", roundTrip.Columns[2].Graph)
 	}
-	first := roundTrip.Rows[0][0].(tabular.Cell)
-	second := roundTrip.Rows[0][1].(tabular.Cell)
-	if first.Link != "object://vol1" || second.Tone != tabular.ToneWarning {
+	first := roundTrip.Rows[0][0].(tblx.Cell)
+	second := roundTrip.Rows[0][1].(tblx.Cell)
+	if first.Link != "object://vol1" || second.Tone != tblx.ToneWarning {
 		t.Fatalf("round-trip cells = %#v", roundTrip.Rows[0])
 	}
 }
 
 func TestPayloadV1JSONDoesNotExposeLegacyFields(t *testing.T) {
-	encoded, err := json.Marshal(PayloadFor(tabular.Table{Columns: []tabular.Column{{Header: "A"}}, Rows: []tabular.Row{{"x"}}}))
+	encoded, err := json.Marshal(PayloadFor(tblx.Table{Columns: []tblx.Column{{Header: "A"}}, Rows: []tblx.Row{{"x"}}}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,9 +60,9 @@ func TestPayloadV1JSONDoesNotExposeLegacyFields(t *testing.T) {
 }
 
 func TestPayloadForInfersOnlyDefaultKind(t *testing.T) {
-	model := tabular.Table{
-		Columns: []tabular.Column{{Header: "AUTO", Align: tabular.AlignRight}, {Header: "EXPLICIT", Kind: tabular.KindNumber}},
-		Rows:    []tabular.Row{{"5 GB", "5 GB"}},
+	model := tblx.Table{
+		Columns: []tblx.Column{{Header: "AUTO", Align: tblx.AlignRight}, {Header: "EXPLICIT", Kind: tblx.KindNumber}},
+		Rows:    []tblx.Row{{"5 GB", "5 GB"}},
 	}
 	payload := PayloadFor(model)
 	if payload.Columns[0].Kind != KindBytes || payload.Columns[1].Kind != KindNumber {
@@ -71,21 +71,21 @@ func TestPayloadForInfersOnlyDefaultKind(t *testing.T) {
 }
 
 func TestPayloadForInfersKindsAndIncludesFooter(t *testing.T) {
-	model := tabular.Table{
+	model := tblx.Table{
 		Title: "Test Cluster Volumes",
-		Columns: []tabular.Column{
-			tabular.TextColumn("VOLUME"),
-			tabular.RightColumn("USED"),
-			tabular.RightColumn("PCT"),
-			tabular.FixedColumn("GRAPH", 6),
-			tabular.TextColumn("STATUS"),
+		Columns: []tblx.Column{
+			tblx.TextColumn("VOLUME"),
+			tblx.RightColumn("USED"),
+			tblx.RightColumn("PCT"),
+			tblx.FixedColumn("GRAPH", 6),
+			tblx.TextColumn("STATUS"),
 		},
-		Rows: []tabular.Row{
+		Rows: []tblx.Row{
 			{"vol01", "1.5 TB", "85 %", "=======", "OK"},
 			{"vol02", "200 GB", "40 %", "==", "WARN"},
 			{"vol03", "10 MB", "5 %", "=", "ERROR"},
 		},
-		Footer: tabular.Row{"TOTAL", "1.71 TB", "", "", ""},
+		Footer: tblx.Row{"TOTAL", "1.71 TB", "", "", ""},
 	}
 	payload := PayloadFor(model)
 	wantKinds := []Kind{KindText, KindBytes, KindPercent, KindGraph, KindStatus}
@@ -100,9 +100,9 @@ func TestPayloadForInfersKindsAndIncludesFooter(t *testing.T) {
 }
 
 func TestPayloadForGivesLegacyGraphAnExplicitSource(t *testing.T) {
-	model := tabular.Table{
-		Columns: []tabular.Column{{Key: "used", Header: "USED"}, tabular.LeftFixedColumn("GRAPH", 6)},
-		Rows:    []tabular.Row{{"5 GB", "===   "}},
+	model := tblx.Table{
+		Columns: []tblx.Column{{Key: "used", Header: "USED"}, tblx.LeftFixedColumn("GRAPH", 6)},
+		Rows:    []tblx.Row{{"5 GB", "===   "}},
 	}
 	payload := PayloadFor(model)
 	if payload.Columns[1].Kind != KindGraph || payload.Columns[1].Graph == nil || payload.Columns[1].Graph.Of != "used" {
@@ -111,9 +111,9 @@ func TestPayloadForGivesLegacyGraphAnExplicitSource(t *testing.T) {
 }
 
 func TestPayloadForOmitsHiddenColumnsAndKeepsMetadataAligned(t *testing.T) {
-	model := tabular.Table{
-		Columns: []tabular.Column{{Header: "A"}, {Header: "SECRET", Hidden: true}, {Header: "B"}},
-		Rows:    []tabular.Row{{tabular.Cell{Text: "a", Link: "a-link"}, tabular.Cell{Text: "secret", Tone: tabular.ToneCritical}, tabular.Cell{Text: "b", Tone: tabular.ToneSuccess}}},
+	model := tblx.Table{
+		Columns: []tblx.Column{{Header: "A"}, {Header: "SECRET", Hidden: true}, {Header: "B"}},
+		Rows:    []tblx.Row{{tblx.Cell{Text: "a", Link: "a-link"}, tblx.Cell{Text: "secret", Tone: tblx.ToneCritical}, tblx.Cell{Text: "b", Tone: tblx.ToneSuccess}}},
 	}
 	payload := PayloadFor(model)
 	if !reflect.DeepEqual(payload.Rows, [][]string{{"a", "b"}}) || payload.Footer != nil || payload.CellTones[0][1] != ToneSuccess || payload.CellLinks[0][0] != "a-link" {

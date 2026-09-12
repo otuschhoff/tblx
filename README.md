@@ -1,6 +1,6 @@
-# Tabular
+# Tblx
 
-`tabular` provides a renderer-neutral `Table` for terminal rendering, GUI projection, exports, and view operations.
+`tblx` provides a renderer-neutral `Table` for terminal rendering, GUI projection, exports, and view operations.
 
 ## Core Types
 
@@ -19,12 +19,12 @@
 - `Graph` identifies the source column, scale, thresholds, and CLI graph width.
 
 ```go
-columns := []tabular.Column{
+columns := []tblx.Column{
     {Key: "name", Header: "NAME"},
-    {Key: "used", Header: "USED", Kind: tabular.KindBytes},
-    {Key: "used_graph", Header: "", Kind: tabular.KindGraph,
-        CLI: tabular.CLIColumnHints{WidthMin: 6, WidthMax: 6},
-        Graph: &tabular.GraphHints{Of: "used", Width: 6}},
+    {Key: "used", Header: "USED", Kind: tblx.KindBytes},
+    {Key: "used_graph", Header: "", Kind: tblx.KindGraph,
+        CLI: tblx.CLIColumnHints{WidthMin: 6, WidthMax: 6},
+        Graph: &tblx.GraphHints{Of: "used", Width: 6}},
 }
 ```
 

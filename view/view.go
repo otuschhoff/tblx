@@ -1,12 +1,12 @@
 package view
 
-import "github.com/otuschhoff/tabular"
+import "github.com/otuschhoff/tblx"
 
-type Options = tabular.ViewOptions
+type Options = tblx.ViewOptions
 
-func Apply(model tabular.Table, options Options) (tabular.Table, error) {
+func Apply(model tblx.Table, options Options) (tblx.Table, error) {
 	return model.ApplyView(options)
 }
-func ParseCellNumber(value string) (float64, bool)   { return tabular.ParseCellNumber(value) }
-func ParseSortTerm(term string) (string, bool, bool) { return tabular.ParseSortTerm(term) }
-func NormalizeColumnName(value string) string        { return tabular.NormalizeColumnName(value) }
+func ParseCellNumber(value string) (float64, bool)   { return tblx.ParseCellNumber(value) }
+func ParseSortTerm(term string) (string, bool, bool) { return tblx.ParseSortTerm(term) }
+func NormalizeColumnName(value string) string        { return tblx.NormalizeColumnName(value) }

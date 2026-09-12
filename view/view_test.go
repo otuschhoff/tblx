@@ -1,12 +1,12 @@
 package view
 
 import (
-	"github.com/otuschhoff/tabular"
+	"github.com/otuschhoff/tblx"
 	"testing"
 )
 
 func TestApplyProjectsNeutralTable(t *testing.T) {
-	model := tabular.Table{Columns: tabular.TextColumns("A", "B"), Rows: []tabular.Row{{"1", "2"}}}
+	model := tblx.Table{Columns: tblx.TextColumns("A", "B"), Rows: []tblx.Row{{"1", "2"}}}
 	viewed, err := Apply(model, Options{HideCols: []string{"a"}})
 	if err != nil {
 		t.Fatal(err)

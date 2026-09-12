@@ -1,7 +1,7 @@
 package cobraflags
 
 import (
-	"github.com/otuschhoff/tabular"
+	"github.com/otuschhoff/tblx"
 	"github.com/spf13/cobra"
 )
 
@@ -15,8 +15,8 @@ const (
 	OrderColumnFlagUsage = "Move columns to the front in this order: col1[,col2...]; the rest keep their default order"
 )
 
-func AddExportFlags(cmd *cobra.Command, options *tabular.ExportOptions) {
-	for _, format := range tabular.ExportFormats {
+func AddExportFlags(cmd *cobra.Command, options *tblx.ExportOptions) {
+	for _, format := range tblx.ExportFormats {
 		name := format.FlagName()
 		if cmd.Flags().Lookup(name) != nil {
 			continue
@@ -25,23 +25,23 @@ func AddExportFlags(cmd *cobra.Command, options *tabular.ExportOptions) {
 		cmd.Flags().Lookup(name).NoOptDefVal = "auto"
 	}
 }
-func exportTarget(options *tabular.ExportOptions, format tabular.ExportFormat) *string {
+func exportTarget(options *tblx.ExportOptions, format tblx.ExportFormat) *string {
 	switch format {
-	case tabular.ExportCSV:
+	case tblx.ExportCSV:
 		return &options.CSV
-	case tabular.ExportJSON:
+	case tblx.ExportJSON:
 		return &options.JSON
-	case tabular.ExportJSONL:
+	case tblx.ExportJSONL:
 		return &options.JSONL
-	case tabular.ExportHTML:
+	case tblx.ExportHTML:
 		return &options.HTML
-	case tabular.ExportXLSX:
+	case tblx.ExportXLSX:
 		return &options.XLSX
 	default:
 		panic("unsupported export format: " + format)
 	}
 }
-func AddViewFlags(cmd *cobra.Command, options *tabular.ViewOptions) {
+func AddViewFlags(cmd *cobra.Command, options *tblx.ViewOptions) {
 	if cmd.Flags().Lookup(SortFlagName) == nil {
 		shorthand := SortFlagShorthand
 		if cmd.Flags().ShorthandLookup(shorthand) != nil {

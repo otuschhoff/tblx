@@ -1,4 +1,4 @@
-module github.com/otuschhoff/tabular
+module github.com/otuschhoff/tblx
 
 go 1.25.0
 
