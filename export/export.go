@@ -497,9 +497,13 @@ func uniqueSheetName(used map[string]int, data Data, index int) string {
 	return name
 }
 
-func writeXLSX(path string, tables []Data) error {
+func writeXLSX(path string, tables []Data) (err error) {
 	file := excelize.NewFile()
-	defer file.Close()
+	defer func() {
+		if closeErr := file.Close(); err == nil {
+			err = closeErr
+		}
+	}()
 	headerStyle, err := file.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true}, Fill: excelize.Fill{Type: "pattern", Color: []string{"#D9D9D9"}, Pattern: 1}, Alignment: &excelize.Alignment{Vertical: "center"}})
 	if err != nil {
 		return fmt.Errorf("create XLSX header style: %w", err)

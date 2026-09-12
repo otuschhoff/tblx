@@ -75,7 +75,11 @@ func TestWriteSharedFormats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer workbook.Close()
+	t.Cleanup(func() {
+		if err := workbook.Close(); err != nil {
+			t.Errorf("close workbook: %v", err)
+		}
+	})
 	if workbook.GetSheetName(0) != "Capacity" {
 		t.Fatalf("sheet = %q", workbook.GetSheetName(0))
 	}

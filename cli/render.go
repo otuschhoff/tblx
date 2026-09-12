@@ -98,7 +98,7 @@ func Render(model tblx.Table, options Options) string {
 }
 func RenderTo(writer io.Writer, model tblx.Table, options Options) {
 	if rendered := Render(model, options); rendered != "" {
-		fmt.Fprintln(writer, rendered)
+		_, _ = fmt.Fprintln(writer, rendered)
 	}
 }
 
