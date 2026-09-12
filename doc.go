@@ -1,4 +1,5 @@
-// Package tabular provides the neutral table model and host sink abstraction.
+// Package tabular provides the native table model and host sink abstraction.
 // Renderer-specific behavior is exposed through the ansi, cli, export, view,
-// guimodel, cobraflags, and compat subpackages.
+// guimodel, and cobraflags subpackages. The compat package contains temporary
+// go-pretty migration adapters.
 package tabular

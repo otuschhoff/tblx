@@ -18,9 +18,9 @@ const (
 var Formats = tabular.ExportFormats
 var DefaultHTMLTheme = tabular.DefaultHTMLTheme
 
-func Write(model tabular.Table, options Options) error { return tabular.ExportTable(model, options) }
+func Write(model tabular.Table, options Options) error { return tabular.Export(model, options) }
 func WriteAll(models []tabular.Table, options Options) error {
-	return tabular.ExportTableModels(models, options)
+	return tabular.ExportTables(models, options)
 }
 func ResolvePath(value, name string, format Format) string {
 	return tabular.ResolveExportPath(value, name, format)

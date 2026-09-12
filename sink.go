@@ -20,7 +20,7 @@ func (sink StdoutSink) Table(model Table, options ExportOptions) error {
 	if rendered := model.Render(); rendered != "" {
 		fmt.Fprintln(output, rendered)
 	}
-	return ExportTable(model, options)
+	return Export(model, options)
 }
 
 var defaultSinkState = struct {
@@ -46,7 +46,7 @@ func currentSink() Sink {
 	defer defaultSinkState.RUnlock()
 	return defaultSinkState.sink
 }
-func Print(spec Spec) { _ = currentSink().Table(FromSpec(spec), ExportOptions{}) }
-func PrintAndExport(spec Spec, options ExportOptions) error {
-	return currentSink().Table(FromSpec(spec), options)
+func Print(model Table) { _ = currentSink().Table(model, ExportOptions{}) }
+func PrintAndExport(model Table, options ExportOptions) error {
+	return currentSink().Table(model, options)
 }

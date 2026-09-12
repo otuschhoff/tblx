@@ -138,9 +138,6 @@ func PayloadFor(model tabular.Table) Payload {
 	return Payload{Version: Version, Title: data.Title, Columns: columns, Rows: rows, Footer: footer, Stats: Stats{TotalRows: len(rows)}, CellTones: toneRows, CellLinks: linkRows}
 }
 
-// LegacyPayload returns the pre-v1 GUI shape for compatibility during migration.
-func LegacyPayload(model tabular.Table) tabular.GUITablePayload { return model.GUIPayload() }
-
 func (payload Payload) Table() tabular.Table {
 	columns := make([]tabular.Column, len(payload.Columns))
 	for index, column := range payload.Columns {
@@ -194,7 +191,7 @@ func visibleTable(model tabular.Table) tabular.Table {
 	}
 	rows := make([]tabular.Row, 0, len(model.Rows))
 	for _, row := range model.Rows {
-		if !tabular.IsTableSeparatorRow(row) {
+		if !tabular.IsSeparatorRow(row) {
 			rows = append(rows, projectRow(row))
 		}
 	}

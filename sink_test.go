@@ -2,14 +2,24 @@ package tabular
 
 import (
 	"bytes"
-	"github.com/jedib0t/go-pretty/v6/table"
 	"testing"
 )
+
+type recordingSink struct {
+	model   Table
+	options ExportOptions
+}
+
+func (sink *recordingSink) Table(model Table, options ExportOptions) error {
+	sink.model = model
+	sink.options = options
+	return nil
+}
 
 func TestStdoutSinkRendersTable(t *testing.T) {
 	var output bytes.Buffer
 	sink := StdoutSink{Out: &output}
-	model := FromSpec(Spec{Columns: TextColumns("VALUE"), Rows: []table.Row{{"one"}}})
+	model := Table{Columns: TextColumns("VALUE"), Rows: []Row{{"one"}}}
 	if err := sink.Table(model, ExportOptions{}); err != nil {
 		t.Fatal(err)
 	}
@@ -22,15 +32,28 @@ func TestSetDefaultSinkRestoreIsIdempotent(t *testing.T) {
 	restoreFirst := SetDefaultSink(first)
 	second := &recordingSink{}
 	restoreSecond := SetDefaultSink(second)
-	Print(Spec{Title: "second"})
+	Print(Table{Title: "second"})
 	if second.model.Title != "second" || first.model.Title != "" {
 		t.Fatalf("active sink capture = first:%q second:%q", first.model.Title, second.model.Title)
 	}
 	restoreSecond()
 	restoreSecond()
-	Print(Spec{Title: "first"})
+	Print(Table{Title: "first"})
 	if first.model.Title != "first" {
 		t.Fatalf("restored sink title = %q", first.model.Title)
 	}
 	restoreFirst()
+}
+func TestDefaultSinkCallback(t *testing.T) {
+	sink := &recordingSink{}
+	restore := SetDefaultSink(sink)
+	defer restore()
+	model := Table{Title: "Interception Test", Columns: TextColumns("A", "B"), Rows: []Row{{"1", "2"}}}
+	options := ExportOptions{BaseName: "captured"}
+	if err := PrintAndExport(model, options); err != nil {
+		t.Fatal(err)
+	}
+	if sink.model.Title != "Interception Test" || len(sink.model.Rows) != 1 || sink.options.BaseName != options.BaseName {
+		t.Fatalf("captured table/options = %#v / %#v", sink.model, sink.options)
+	}
 }

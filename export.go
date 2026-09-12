@@ -161,7 +161,6 @@ func (model Table) ExportData() ExportData {
 	}
 	return data
 }
-func (spec Spec) ExportData() ExportData { return FromSpec(spec).ExportData() }
 func (data ExportData) cell(row []string, index int) string {
 	if index < len(row) {
 		return row[index]
@@ -192,25 +191,18 @@ func (data ExportData) htmlCellClass(index int) string {
 	}
 	return ""
 }
-func Export(spec Spec, options ExportOptions) error { return ExportTables([]Spec{spec}, options) }
-func ExportTable(model Table, options ExportOptions) error {
+func Export(model Table, options ExportOptions) error {
 	return exportTableModels([]Table{model}, options, true)
 }
-func ExportTableModels(models []Table, options ExportOptions) error {
+func ExportQuiet(model Table, options ExportOptions) error {
+	return exportTableModels([]Table{model}, options, false)
+}
+func ExportTables(models []Table, options ExportOptions) error {
 	return exportTableModels(models, options, true)
 }
-func ExportQuiet(spec Spec, options ExportOptions) error {
-	return exportTables([]Spec{spec}, options, false)
-}
-func ExportTables(specs []Spec, options ExportOptions) error {
-	return exportTables(specs, options, true)
-}
-func exportTables(specs []Spec, options ExportOptions, announce bool) error {
-	models := make([]Table, len(specs))
-	for index, spec := range specs {
-		models[index] = FromSpec(spec)
-	}
-	return exportTableModels(models, options, announce)
+func ExportTable(model Table, options ExportOptions) error { return Export(model, options) }
+func ExportTableModels(models []Table, options ExportOptions) error {
+	return ExportTables(models, options)
 }
 func exportTableModels(models []Table, options ExportOptions, announce bool) error {
 	formats := options.Requested()
@@ -237,14 +229,14 @@ func exportTableModels(models []Table, options ExportOptions, announce bool) err
 	return nil
 }
 
-type Collector struct{ specs []Spec }
+type Collector struct{ tables []Table }
 
-func (collector *Collector) Print(spec Spec) {
-	Print(spec)
-	collector.specs = append(collector.specs, spec)
+func (collector *Collector) Print(model Table) {
+	Print(model)
+	collector.tables = append(collector.tables, model)
 }
 func (collector *Collector) Export(options ExportOptions) error {
-	return ExportTables(collector.specs, options)
+	return exportTableModels(collector.tables, options, true)
 }
 func writeExport(path string, format ExportFormat, tables []ExportData, options ExportOptions) ([]string, error) {
 	if directory := filepath.Dir(path); directory != "" && directory != "." {

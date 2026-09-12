@@ -28,19 +28,10 @@ const (
 	StyleRounded Style = "rounded"
 )
 
-type Spec struct {
-	Style      Style
-	Title      string
-	Columns    []Column
-	Rows       []table.Row
-	Footer     table.Row
-	RowPainter func(table.Row) text.Colors
-}
-
 type separatorMarker struct{}
 
-func SeparatorRow() table.Row { return table.Row{separatorMarker{}} }
-func IsSeparatorRow(row table.Row) bool {
+func SeparatorRow() Row { return Row{separatorMarker{}} }
+func IsSeparatorRow(row Row) bool {
 	if len(row) != 1 {
 		return false
 	}
@@ -55,7 +46,7 @@ func TextColumns(headers ...string) []Column {
 	}
 	return columns
 }
-func TextColumnsFromRow(header table.Row) []Column {
+func TextColumnsFromRow(header Row) []Column {
 	columns := make([]Column, 0, len(header))
 	for _, cell := range header {
 		columns = append(columns, TextColumn(fmt.Sprint(cell)))
@@ -99,11 +90,19 @@ func TableStyle(style Style) table.Style {
 	}
 	return DefaultTableStyle()
 }
-func HeaderRow(columns []Column) table.Row           { return FromSpec(Spec{Columns: columns}).headerRow() }
-func (spec Spec) ColumnLayout() []table.ColumnConfig { return FromSpec(spec).columnConfigs() }
-func (spec Spec) Render() string                     { return FromSpec(spec).Render() }
-func RenderTo(writer io.Writer, spec Spec) {
-	if rendered := spec.Render(); rendered != "" {
+func HeaderRow(columns []Column) Row {
+	if len(columns) == 0 {
+		return nil
+	}
+	header := make(Row, len(columns))
+	for index, column := range columns {
+		header[index] = column.Header
+	}
+	return header
+}
+func (model Table) ColumnLayout() []table.ColumnConfig { return model.columnConfigs() }
+func RenderTo(writer io.Writer, model Table) {
+	if rendered := model.Render(); rendered != "" {
 		fmt.Fprintln(writer, rendered)
 	}
 }

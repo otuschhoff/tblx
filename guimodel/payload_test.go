@@ -70,6 +70,35 @@ func TestPayloadForInfersOnlyDefaultKind(t *testing.T) {
 	}
 }
 
+func TestPayloadForInfersKindsAndIncludesFooter(t *testing.T) {
+	model := tabular.Table{
+		Title: "Test Cluster Volumes",
+		Columns: []tabular.Column{
+			tabular.TextColumn("VOLUME"),
+			tabular.RightColumn("USED"),
+			tabular.RightColumn("PCT"),
+			tabular.FixedColumn("GRAPH", 6),
+			tabular.TextColumn("STATUS"),
+		},
+		Rows: []tabular.Row{
+			{"vol01", "1.5 TB", "85 %", "=======", "OK"},
+			{"vol02", "200 GB", "40 %", "==", "WARN"},
+			{"vol03", "10 MB", "5 %", "=", "ERROR"},
+		},
+		Footer: tabular.Row{"TOTAL", "1.71 TB", "", "", ""},
+	}
+	payload := PayloadFor(model)
+	wantKinds := []Kind{KindText, KindBytes, KindPercent, KindGraph, KindStatus}
+	for index, column := range payload.Columns {
+		if column.Kind != wantKinds[index] {
+			t.Errorf("column %d (%s) kind = %q, want %q", index, column.Header, column.Kind, wantKinds[index])
+		}
+	}
+	if payload.Title != model.Title || payload.Stats.TotalRows != 3 || !reflect.DeepEqual(payload.Footer, []string{"TOTAL", "1.71 TB", "", "", ""}) {
+		t.Fatalf("payload metadata = %#v", payload)
+	}
+}
+
 func TestPayloadForGivesLegacyGraphAnExplicitSource(t *testing.T) {
 	model := tabular.Table{
 		Columns: []tabular.Column{{Key: "used", Header: "USED"}, tabular.LeftFixedColumn("GRAPH", 6)},
@@ -78,20 +107,6 @@ func TestPayloadForGivesLegacyGraphAnExplicitSource(t *testing.T) {
 	payload := PayloadFor(model)
 	if payload.Columns[1].Kind != KindGraph || payload.Columns[1].Graph == nil || payload.Columns[1].Graph.Of != "used" {
 		t.Fatalf("legacy graph column = %#v", payload.Columns[1])
-	}
-}
-
-func TestLegacyPayloadPreservesCurrentShape(t *testing.T) {
-	legacy := LegacyPayload(tabular.Table{Columns: []tabular.Column{{Header: "USED", Align: tabular.AlignRight}}, Rows: []tabular.Row{{tabular.Grey("5 GB")}}})
-	if len(legacy.Headers) != 1 || legacy.Headers[0].Type != "bytes" || !legacy.Muted[0][0] {
-		t.Fatalf("legacy payload = %#v", legacy)
-	}
-	encoded, err := json.Marshal(legacy)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(encoded), `"headers"`) || strings.Contains(string(encoded), `"columns"`) {
-		t.Fatalf("legacy JSON = %s", encoded)
 	}
 }
 

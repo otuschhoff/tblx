@@ -101,37 +101,16 @@ type ExportTableHints struct {
 	SheetName string
 }
 type Table struct {
-	Title        string
-	Columns      []Column
-	Rows         []Row
-	Footer       Row
-	RowTone      func(Row) Tone
-	CLI          CLITableHints
-	GUI          GUITableHints
-	Export       ExportTableHints
-	rawRowColors func(Row) text.Colors
+	Title   string
+	Columns []Column
+	Rows    []Row
+	Footer  Row
+	RowTone func(Row) Tone
+	CLI     CLITableHints
+	GUI     GUITableHints
+	Export  ExportTableHints
 }
 
-func FromSpec(spec Spec) Table {
-	columns := append([]Column(nil), spec.Columns...)
-	rows := make([]Row, len(spec.Rows))
-	for index, row := range spec.Rows {
-		rows[index] = Row(row)
-	}
-	model := Table{Title: spec.Title, Columns: columns, Rows: rows, Footer: Row(spec.Footer), CLI: CLITableHints{Style: string(spec.Style)}}
-	if spec.RowPainter != nil {
-		model.RowTone = func(row Row) Tone { return ToneFromColors(spec.RowPainter(table.Row(row))) }
-		model.rawRowColors = func(row Row) text.Colors { return spec.RowPainter(table.Row(row)) }
-	}
-	return model
-}
-func (model Table) legacySpec() Spec {
-	rows := make([]table.Row, len(model.Rows))
-	for index, row := range model.Rows {
-		rows[index] = table.Row(row)
-	}
-	return Spec{Style: Style(model.CLI.Style), Title: model.Title, Columns: append([]Column(nil), model.Columns...), Rows: rows, Footer: table.Row(model.Footer), RowPainter: model.rowPainter()}
-}
 func (model Table) headerRow() table.Row {
 	if len(model.Columns) == 0 {
 		return nil
@@ -208,7 +187,6 @@ func isSeparatorRow(row Row) bool {
 	_, ok := row[0].(separatorMarker)
 	return ok
 }
-func IsTableSeparatorRow(row Row) bool { return isSeparatorRow(row) }
 func cellText(value any) string {
 	if cell, ok := value.(Cell); ok {
 		return cell.TextValue()
@@ -251,15 +229,12 @@ func displayCell(value any) any {
 	}
 }
 func (model Table) rowPainter() func(table.Row) text.Colors {
-	if model.RowTone == nil && model.rawRowColors == nil {
+	if model.RowTone == nil {
 		return nil
 	}
 	return func(row table.Row) text.Colors {
 		values := make(Row, len(row))
 		copy(values, row)
-		if model.rawRowColors != nil {
-			return model.rawRowColors(values)
-		}
 		return ToneColors(model.RowTone(values))
 	}
 }

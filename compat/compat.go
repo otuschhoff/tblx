@@ -6,7 +6,6 @@ import (
 	"github.com/otuschhoff/tabular"
 )
 
-func FromSpec(spec tabular.Spec) tabular.Table { return tabular.FromSpec(spec) }
 func FromPrettyRows(rows []table.Row) []tabular.Row {
 	result := make([]tabular.Row, len(rows))
 	for index, row := range rows {
@@ -14,5 +13,11 @@ func FromPrettyRows(rows []table.Row) []tabular.Row {
 	}
 	return result
 }
-func ToneColors(tone tabular.Tone) text.Colors       { return tabular.ToneColors(tone) }
-func ToneFromColors(colors text.Colors) tabular.Tone { return tabular.ToneFromColors(colors) }
+func RowPainterAdapter(painter func(table.Row) text.Colors) func(tabular.Row) tabular.Tone {
+	if painter == nil {
+		return nil
+	}
+	return func(row tabular.Row) tabular.Tone {
+		return tabular.ToneFromColors(painter(table.Row(row)))
+	}
+}

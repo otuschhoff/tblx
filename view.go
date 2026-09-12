@@ -6,8 +6,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-
-	"github.com/jedib0t/go-pretty/v6/text"
 )
 
 const (
@@ -146,7 +144,6 @@ func (model Table) columnIsNumeric(index int) bool {
 	return populated > 0
 }
 func (model Table) ColumnIsNumeric(index int) bool { return model.columnIsNumeric(index) }
-func (spec Spec) ColumnIsNumeric(index int) bool   { return FromSpec(spec).ColumnIsNumeric(index) }
 func (model Table) columnOrder(view ViewOptions) ([]int, error) {
 	hidden := make(map[int]struct{})
 	if len(view.HideCols) > 0 {
@@ -225,10 +222,6 @@ func (model Table) selectColumns(order []int) Table {
 	if model.RowTone != nil {
 		rowTone := model.RowTone
 		result.RowTone = func(row Row) Tone { return rowTone(restoreRow(row, order, originalColumnCount)) }
-	}
-	if model.rawRowColors != nil {
-		rawRowColors := model.rawRowColors
-		result.rawRowColors = func(row Row) text.Colors { return rawRowColors(restoreRow(row, order, originalColumnCount)) }
 	}
 	return result
 }
@@ -322,11 +315,4 @@ func (model Table) ApplyView(view ViewOptions) (Table, error) {
 		result.Rows = sortRows(result.Rows, keys)
 	}
 	return result, nil
-}
-func (spec Spec) ApplyView(view ViewOptions) (Spec, error) {
-	model, err := FromSpec(spec).ApplyView(view)
-	if err != nil {
-		return spec, err
-	}
-	return model.legacySpec(), nil
 }
