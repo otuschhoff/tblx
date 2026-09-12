@@ -208,6 +208,7 @@ func isSeparatorRow(row Row) bool {
 	_, ok := row[0].(separatorMarker)
 	return ok
 }
+func IsTableSeparatorRow(row Row) bool { return isSeparatorRow(row) }
 func cellText(value any) string {
 	if cell, ok := value.(Cell); ok {
 		return cell.TextValue()

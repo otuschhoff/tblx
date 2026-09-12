@@ -1,0 +1,166 @@
+{
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "const": 1
+    },
+    "title": {
+      "type": "string"
+    },
+    "columns": {
+      "type": [
+        "null",
+        "array"
+      ],
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "header": {
+            "type": "string"
+          },
+          "align": {
+            "type": "string",
+            "enum": [
+              "left",
+              "right",
+              "center"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "number",
+              "bytes",
+              "percent",
+              "duration",
+              "date",
+              "status",
+              "graph"
+            ]
+          },
+          "hiddenByDefault": {
+            "type": "boolean"
+          },
+          "graph": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "properties": {
+              "of": {
+                "type": "string"
+              },
+              "max": {
+                "type": "number"
+              },
+              "warn": {
+                "type": "number"
+              },
+              "critical": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "key",
+          "header",
+          "align",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "rows": {
+      "type": [
+        "null",
+        "array"
+      ],
+      "items": {
+        "type": [
+          "null",
+          "array"
+        ],
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "footer": {
+      "type": [
+        "null",
+        "array"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "stats": {
+      "type": "object",
+      "properties": {
+        "totalRows": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "totalRows"
+      ],
+      "additionalProperties": false
+    },
+    "cellTones": {
+      "type": [
+        "null",
+        "array"
+      ],
+      "items": {
+        "type": [
+          "null",
+          "array"
+        ],
+        "items": {
+          "type": "string",
+          "enum": [
+            "",
+            "muted",
+            "emphasis",
+            "info",
+            "success",
+            "warning",
+            "critical"
+          ]
+        }
+      }
+    },
+    "cellLinks": {
+      "type": [
+        "null",
+        "array"
+      ],
+      "items": {
+        "type": [
+          "null",
+          "array"
+        ],
+        "items": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Tabular GUI payload v1",
+  "required": [
+    "version",
+    "title",
+    "columns",
+    "rows",
+    "stats"
+  ],
+  "additionalProperties": false
+}

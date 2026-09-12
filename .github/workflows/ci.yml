@@ -18,6 +18,8 @@ jobs:
           cache: true
       - name: Check formatting
         run: test -z "$(gofmt -l .)"
+      - name: Check generated files
+        run: go generate ./guimodel && git diff --exit-code -- guimodel/schema/payload.v1.schema.json guimodel/ts/types.ts
       - name: Vet
         run: go vet ./...
       - name: Test
