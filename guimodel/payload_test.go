@@ -70,6 +70,17 @@ func TestPayloadForInfersOnlyDefaultKind(t *testing.T) {
 	}
 }
 
+func TestPayloadForGivesLegacyGraphAnExplicitSource(t *testing.T) {
+	model := tabular.Table{
+		Columns: []tabular.Column{{Key: "used", Header: "USED"}, tabular.LeftFixedColumn("GRAPH", 6)},
+		Rows:    []tabular.Row{{"5 GB", "===   "}},
+	}
+	payload := PayloadFor(model)
+	if payload.Columns[1].Kind != KindGraph || payload.Columns[1].Graph == nil || payload.Columns[1].Graph.Of != "used" {
+		t.Fatalf("legacy graph column = %#v", payload.Columns[1])
+	}
+}
+
 func TestLegacyPayloadPreservesCurrentShape(t *testing.T) {
 	legacy := LegacyPayload(tabular.Table{Columns: []tabular.Column{{Header: "USED", Align: tabular.AlignRight}}, Rows: []tabular.Row{{tabular.Grey("5 GB")}}})
 	if len(legacy.Headers) != 1 || legacy.Headers[0].Type != "bytes" || !legacy.Muted[0][0] {

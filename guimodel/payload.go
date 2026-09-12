@@ -90,13 +90,20 @@ func PayloadFor(model tabular.Table) Payload {
 		if column.Kind == tabular.KindText {
 			kind = inferKind(model, index, column)
 		}
+		graph := payloadGraph(column.Graph)
+		if kind == KindGraph && graph == nil {
+			graph = &Graph{}
+		}
+		if graph != nil && graph.Of == "" && index > 0 {
+			graph.Of = data.Keys[index-1]
+		}
 		columns[index] = Column{
 			Key:             data.Keys[index],
 			Header:          tabular.StripANSI(column.Header),
 			Align:           payloadAlign(column),
 			Kind:            kind,
 			HiddenByDefault: column.GUI.HiddenByDefault,
-			Graph:           payloadGraph(column.Graph),
+			Graph:           graph,
 		}
 	}
 
