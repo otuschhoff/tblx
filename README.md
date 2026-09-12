@@ -2,6 +2,16 @@
 
 `tblx` provides a renderer-neutral `Table` for terminal rendering, GUI projection, exports, and view operations.
 
+## Packages
+
+- `tblx` owns the model, view operations, and ANSI-compatible color helpers. Its dependency closure is standard-library-only.
+- `cli` owns terminal rendering and column layout.
+- `export` owns export options, normalized export data, and CSV, JSON, JSONL, HTML, and XLSX writers.
+- `output` owns process-wide sink dispatch and multi-table collection.
+- `guimodel` owns the versioned GUI payload.
+- `cobraflags` owns shared view and export flag registration.
+- `compat` contains temporary go-pretty migration adapters.
+
 ## Core Types
 
 - `Table` contains a title, columns, rows, an optional footer, and table-level CLI, GUI, and export hints.
