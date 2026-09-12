@@ -1,28 +1,572 @@
 package export
 
-import "github.com/otuschhoff/tblx"
+import (
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
+	"html"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
 
-type Format = tblx.ExportFormat
-type Options = tblx.ExportOptions
-type Data = tblx.ExportData
-type HTMLTheme = tblx.HTMLTheme
-
-const (
-	CSV   Format = tblx.ExportCSV
-	JSON  Format = tblx.ExportJSON
-	JSONL Format = tblx.ExportJSONL
-	HTML  Format = tblx.ExportHTML
-	XLSX  Format = tblx.ExportXLSX
+	"github.com/otuschhoff/tblx"
+	"github.com/xuri/excelize/v2"
 )
 
-var Formats = tblx.ExportFormats
-var DefaultHTMLTheme = tblx.DefaultHTMLTheme
+type Format string
 
-func Write(model tblx.Table, options Options) error { return tblx.Export(model, options) }
+const (
+	CSV   Format = "csv"
+	JSON  Format = "json"
+	JSONL Format = "jsonl"
+	HTML  Format = "html"
+	XLSX  Format = "xlsx"
+)
+
+var Formats = []Format{CSV, JSON, JSONL, HTML, XLSX}
+
+func (format Format) FlagName() string { return "output-" + string(format) }
+func (format Format) Usage() string {
+	switch format {
+	case CSV:
+		return "Write a CSV export, optionally to the specified path"
+	case JSON:
+		return "Write a JSON export, optionally to the specified path"
+	case JSONL:
+		return "Write a JSON Lines export, optionally to the specified path"
+	case HTML:
+		return "Write a styled standalone HTML export, optionally to the specified path"
+	case XLSX:
+		return "Write an XLSX export, optionally to the specified path"
+	default:
+		return "Write an export, optionally to the specified path"
+	}
+}
+
+type Options struct {
+	BaseName  string
+	CSV       string
+	JSON      string
+	JSONL     string
+	HTML      string
+	XLSX      string
+	HTMLTheme *HTMLTheme
+}
+
+type HTMLTheme struct{ CSS string }
+
+var DefaultHTMLTheme = HTMLTheme{CSS: "body{margin:24px;background:#101317;color:#e6e9ee;font:14px ui-monospace,SFMono-Regular,Consolas,monospace}" + "h1{font-size:18px;margin:0 0 16px;white-space:pre}" + "table{border-collapse:collapse;white-space:pre}" + "th,td{border:1px solid #39414b;padding:5px 8px}" + "th{position:sticky;top:0;background:#212832;color:#eef2f6;text-align:left}" + "tbody tr:nth-child(even){background:#171d24}" + ".numeric{text-align:right}.graph{letter-spacing:0}" + ".ansi-grey{color:#777}.ansi-white{color:#f5f5f5}.ansi-yellow{color:#f0c674}" + ".ansi-red{color:#ef5350}.ansi-green{color:#66bb6a}.ansi-cyan{color:#4dd0e1}" + ".ansi-bold{font-weight:700}.ansi-underline{text-decoration:underline}"}
+
+func (options Options) Requested() []Format { return requested(options) }
+
+type Data struct {
+	Title   string
+	Headers []string
+	Keys    []string
+	Rows    [][]string
+	RawRows [][]string
+	Columns []tblx.Column
+}
+
+var keyPattern = regexp.MustCompile(`[^a-z0-9]+`)
+
+func Keys(headers []string) []string {
+	keys := make([]string, len(headers))
+	counts := make(map[string]int)
+	for index, header := range headers {
+		key := strings.Trim(keyPattern.ReplaceAllString(strings.ToLower(strings.TrimSpace(header)), "_"), "_")
+		if key == "" {
+			key = fmt.Sprintf("column_%d", index+1)
+		}
+		counts[key]++
+		if counts[key] > 1 {
+			key = fmt.Sprintf("%s_%d", key, counts[key])
+		}
+		keys[index] = key
+	}
+	return keys
+}
+
+func DataFor(model tblx.Table) Data {
+	visible := make([]int, 0, len(model.Columns))
+	columns := make([]tblx.Column, 0, len(model.Columns))
+	for index, column := range model.Columns {
+		if !column.Hidden {
+			visible = append(visible, index)
+			columns = append(columns, column)
+		}
+	}
+	headers := make([]string, len(columns))
+	for index, column := range columns {
+		headers[index] = tblx.StripANSI(column.Header)
+	}
+	data := Data{Title: tblx.StripANSI(model.Title), Headers: headers, Keys: Keys(headers), Columns: columns}
+	for index, column := range columns {
+		if column.Key != "" {
+			data.Keys[index] = column.Key
+		}
+	}
+	appendRow := func(row tblx.Row) {
+		raw := make([]string, len(visible))
+		clean := make([]string, len(visible))
+		for index, source := range visible {
+			if source >= len(row) {
+				continue
+			}
+			raw[index] = fmt.Sprint(displayCell(row[source]))
+			clean[index] = tblx.StripANSI(cellText(row[source]))
+		}
+		data.RawRows = append(data.RawRows, raw)
+		data.Rows = append(data.Rows, clean)
+	}
+	for _, row := range model.Rows {
+		if !tblx.IsSeparatorRow(row) {
+			appendRow(row)
+		}
+	}
+	if len(model.Footer) > 0 {
+		appendRow(model.Footer)
+	}
+	return data
+}
+
+func cellText(value any) string {
+	if cell, ok := value.(tblx.Cell); ok {
+		return cell.TextValue()
+	}
+	if value == nil {
+		return ""
+	}
+	return fmt.Sprint(value)
+}
+
+func displayCell(value any) any {
+	cell, ok := value.(tblx.Cell)
+	if !ok {
+		return value
+	}
+	textValue := cell.TextValue()
+	if cell.Bold {
+		textValue = tblx.Bold(textValue)
+	}
+	if cell.Underline {
+		textValue = tblx.ANSIUnderline + textValue + tblx.ANSIReset
+	}
+	switch cell.Tone {
+	case tblx.ToneMuted:
+		return tblx.Grey(textValue)
+	case tblx.ToneEmphasis:
+		return tblx.Bold(textValue)
+	case tblx.ToneInfo:
+		return tblx.Cyan(textValue)
+	case tblx.ToneSuccess:
+		return tblx.Green(textValue)
+	case tblx.ToneWarning:
+		return tblx.Yellow(textValue)
+	case tblx.ToneCritical:
+		return tblx.Red(textValue)
+	default:
+		return textValue
+	}
+}
+
+func Write(model tblx.Table, options Options) error {
+	return writeTableModels([]tblx.Table{model}, options, true)
+}
+
+func WriteQuiet(model tblx.Table, options Options) error {
+	return writeTableModels([]tblx.Table{model}, options, false)
+}
+
 func WriteAll(models []tblx.Table, options Options) error {
-	return tblx.ExportTables(models, options)
+	return writeTableModels(models, options, true)
 }
+
 func ResolvePath(value, name string, format Format) string {
-	return tblx.ResolveExportPath(value, name, format)
+	value = strings.TrimSpace(value)
+	if value != "" && value != "auto" {
+		return value
+	}
+	base := strings.TrimSpace(name)
+	if base == "" {
+		base = "table"
+	}
+	return fmt.Sprintf("%s %s.%s", base, time.Now().Format("2006-01-02 15-04-05"), format)
 }
-func Keys(headers []string) []string { return tblx.ExportKeys(headers) }
+
+func requested(options Options) []Format {
+	var formats []Format
+	for _, format := range Formats {
+		if strings.TrimSpace(*target(&options, format)) != "" {
+			formats = append(formats, format)
+		}
+	}
+	return formats
+}
+
+func target(options *Options, format Format) *string {
+	switch format {
+	case CSV:
+		return &options.CSV
+	case JSON:
+		return &options.JSON
+	case JSONL:
+		return &options.JSONL
+	case HTML:
+		return &options.HTML
+	case XLSX:
+		return &options.XLSX
+	default:
+		return nil
+	}
+}
+
+func htmlTheme(options Options) HTMLTheme {
+	if options.HTMLTheme != nil {
+		return *options.HTMLTheme
+	}
+	return DefaultHTMLTheme
+}
+
+func writeTableModels(models []tblx.Table, options Options, announce bool) error {
+	formats := requested(options)
+	if len(formats) == 0 || len(models) == 0 {
+		return nil
+	}
+	tables := make([]Data, 0, len(models))
+	rows := 0
+	for _, model := range models {
+		data := DataFor(model)
+		tables = append(tables, data)
+		rows += len(data.Rows)
+	}
+	for _, format := range formats {
+		path := ResolvePath(*target(&options, format), options.BaseName, format)
+		written, err := writeExport(path, format, tables, options)
+		if err != nil {
+			return err
+		}
+		if announce {
+			fmt.Printf("wrote %d rows to %s\n", rows, strings.Join(written, ", "))
+		}
+	}
+	return nil
+}
+
+func writeExport(path string, format Format, tables []Data, options Options) ([]string, error) {
+	if directory := filepath.Dir(path); directory != "" && directory != "." {
+		if err := os.MkdirAll(directory, 0o755); err != nil {
+			return nil, fmt.Errorf("create export dir for %s: %w", path, err)
+		}
+	}
+	switch format {
+	case CSV:
+		return writeCSV(path, tables)
+	case JSON:
+		return []string{path}, writeJSON(path, tables)
+	case JSONL:
+		return []string{path}, writeJSONL(path, tables)
+	case HTML:
+		return []string{path}, writeHTML(path, tables, options.BaseName, htmlTheme(options))
+	case XLSX:
+		return []string{path}, writeXLSX(path, tables)
+	default:
+		return nil, fmt.Errorf("unsupported table export format %q", format)
+	}
+}
+
+func csvPath(path string, data Data, index, total int) string {
+	if total <= 1 {
+		return path
+	}
+	directory := strings.TrimSuffix(path, filepath.Ext(path))
+	label := SheetName(data.Title)
+	if label == "Report" {
+		label = fmt.Sprintf("table %d", index+1)
+	}
+	return filepath.Join(directory, fmt.Sprintf("%02d %s.csv", index+1, label))
+}
+
+func writeCSV(path string, tables []Data) ([]string, error) {
+	var written []string
+	for index, data := range tables {
+		tablePath := csvPath(path, data, index, len(tables))
+		if directory := filepath.Dir(tablePath); directory != "" && directory != "." {
+			if err := os.MkdirAll(directory, 0o755); err != nil {
+				return nil, fmt.Errorf("create CSV export dir %s: %w", directory, err)
+			}
+		}
+		file, err := os.Create(tablePath)
+		if err != nil {
+			return nil, fmt.Errorf("write CSV export %q: %w", tablePath, err)
+		}
+		writer := csv.NewWriter(file)
+		if len(data.Headers) > 0 {
+			err = writer.Write(data.Headers)
+		}
+		for _, row := range data.Rows {
+			if err != nil {
+				break
+			}
+			record := make([]string, len(data.Headers))
+			for index := range record {
+				record[index] = cell(data, row, index)
+			}
+			err = writer.Write(record)
+		}
+		writer.Flush()
+		if err == nil {
+			err = writer.Error()
+		}
+		closeErr := file.Close()
+		if err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			return nil, fmt.Errorf("write CSV export %q: %w", tablePath, err)
+		}
+		written = append(written, tablePath)
+	}
+	if len(tables) > 1 {
+		return []string{filepath.Dir(written[0])}, nil
+	}
+	return written, nil
+}
+
+func exportLabel(data Data, index int) string {
+	if label := strings.TrimSpace(strings.SplitN(data.Title, "\n", 2)[0]); label != "" {
+		return label
+	}
+	return fmt.Sprintf("table %d", index+1)
+}
+
+func objects(data Data) []map[string]string {
+	values := make([]map[string]string, 0, len(data.Rows))
+	for _, row := range data.Rows {
+		object := make(map[string]string, len(data.Keys))
+		for index, key := range data.Keys {
+			object[key] = cell(data, row, index)
+		}
+		values = append(values, object)
+	}
+	return values
+}
+
+func writeJSON(path string, tables []Data) error {
+	var payload any
+	if len(tables) == 1 {
+		payload = objects(tables[0])
+	} else {
+		grouped := make(map[string][]map[string]string, len(tables))
+		for index, data := range tables {
+			grouped[exportLabel(data, index)] = objects(data)
+		}
+		payload = grouped
+	}
+	encoded, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal JSON export: %w", err)
+	}
+	if err := os.WriteFile(path, append(encoded, '\n'), 0o644); err != nil {
+		return fmt.Errorf("write JSON export %q: %w", path, err)
+	}
+	return nil
+}
+
+func writeJSONL(path string, tables []Data) error {
+	var document strings.Builder
+	for index, data := range tables {
+		label := exportLabel(data, index)
+		for _, object := range objects(data) {
+			if len(tables) > 1 {
+				object["_table"] = label
+			}
+			encoded, err := json.Marshal(object)
+			if err != nil {
+				return fmt.Errorf("marshal JSONL export: %w", err)
+			}
+			document.Write(encoded)
+			document.WriteByte('\n')
+		}
+	}
+	if err := os.WriteFile(path, []byte(document.String()), 0o644); err != nil {
+		return fmt.Errorf("write JSONL export %q: %w", path, err)
+	}
+	return nil
+}
+
+func writeHTML(path string, tables []Data, baseName string, theme HTMLTheme) error {
+	title := strings.TrimSpace(baseName)
+	if title == "" {
+		title = "table"
+	}
+	if len(tables) > 0 && strings.TrimSpace(tables[0].Title) != "" {
+		title = tables[0].Title
+	}
+	var document strings.Builder
+	document.WriteString("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n")
+	document.WriteString("<title>" + html.EscapeString(strings.ReplaceAll(title, "\n", " ")) + "</title><style>" + theme.CSS + "</style></head><body>\n")
+	for _, data := range tables {
+		if strings.TrimSpace(data.Title) != "" {
+			document.WriteString("<h1>" + html.EscapeString(data.Title) + "</h1>\n")
+		}
+		document.WriteString("<table><thead><tr>")
+		for index, header := range data.Headers {
+			document.WriteString("<th" + htmlCellClass(data, index) + ">" + html.EscapeString(header) + "</th>")
+		}
+		document.WriteString("</tr></thead><tbody>\n")
+		for _, row := range data.RawRows {
+			document.WriteString("<tr>")
+			for index := range data.Headers {
+				document.WriteString("<td" + htmlCellClass(data, index) + ">" + tblx.ANSIToHTML(cell(data, row, index)) + "</td>")
+			}
+			document.WriteString("</tr>\n")
+		}
+		document.WriteString("</tbody></table>\n")
+	}
+	document.WriteString("</body></html>\n")
+	if err := os.WriteFile(path, []byte(document.String()), 0o644); err != nil {
+		return fmt.Errorf("write HTML export %q: %w", path, err)
+	}
+	return nil
+}
+
+func cell(data Data, row []string, index int) string {
+	if index < len(row) {
+		return row[index]
+	}
+	return ""
+}
+
+func htmlCellClass(data Data, index int) string {
+	if index >= len(data.Columns) {
+		return ""
+	}
+	column := data.Columns[index]
+	if column.CLI.WidthMin > 0 && column.CLI.WidthMin == column.CLI.WidthMax {
+		return " class=\"graph\""
+	}
+	if effectiveAlign(column) == tblx.AlignRight {
+		return " class=\"numeric\""
+	}
+	return ""
+}
+
+func effectiveAlign(column tblx.Column) tblx.Align {
+	if column.Align != tblx.AlignAuto {
+		return column.Align
+	}
+	switch column.Kind {
+	case tblx.KindNumber, tblx.KindBytes, tblx.KindPercent, tblx.KindDuration:
+		return tblx.AlignRight
+	default:
+		return tblx.AlignLeft
+	}
+}
+
+func SheetName(title string) string {
+	name := strings.TrimSpace(strings.SplitN(title, "\n", 2)[0])
+	for _, invalid := range []string{"\\", "/", "?", "*", "[", "]", ":"} {
+		name = strings.ReplaceAll(name, invalid, " ")
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "Report"
+	}
+	if len(name) > 31 {
+		name = strings.TrimSpace(name[:31])
+	}
+	return name
+}
+
+func uniqueSheetName(used map[string]int, data Data, index int) string {
+	name := SheetName(data.Title)
+	if name == "Report" {
+		name = fmt.Sprintf("Table %d", index+1)
+	}
+	used[name]++
+	if used[name] > 1 {
+		suffix := fmt.Sprintf(" %d", used[name])
+		if len(name)+len(suffix) > 31 {
+			name = strings.TrimSpace(name[:31-len(suffix)])
+		}
+		name += suffix
+	}
+	return name
+}
+
+func writeXLSX(path string, tables []Data) error {
+	file := excelize.NewFile()
+	defer file.Close()
+	headerStyle, err := file.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true}, Fill: excelize.Fill{Type: "pattern", Color: []string{"#D9D9D9"}, Pattern: 1}, Alignment: &excelize.Alignment{Vertical: "center"}})
+	if err != nil {
+		return fmt.Errorf("create XLSX header style: %w", err)
+	}
+	used := make(map[string]int)
+	for index, data := range tables {
+		sheet := uniqueSheetName(used, data, index)
+		if index == 0 {
+			err = file.SetSheetName(file.GetSheetName(0), sheet)
+		} else {
+			_, err = file.NewSheet(sheet)
+		}
+		if err != nil {
+			return fmt.Errorf("create XLSX sheet: %w", err)
+		}
+		if err := writeXLSXSheet(file, sheet, data, headerStyle); err != nil {
+			return err
+		}
+	}
+	if err := file.SaveAs(path); err != nil {
+		return fmt.Errorf("save XLSX export %q: %w", path, err)
+	}
+	return nil
+}
+
+func writeXLSXSheet(file *excelize.File, sheet string, data Data, headerStyle int) error {
+	for index, header := range data.Headers {
+		cellName, _ := excelize.CoordinatesToCellName(index+1, 1)
+		if err := file.SetCellValue(sheet, cellName, header); err != nil {
+			return fmt.Errorf("write XLSX header: %w", err)
+		}
+		if err := file.SetCellStyle(sheet, cellName, cellName, headerStyle); err != nil {
+			return fmt.Errorf("style XLSX header: %w", err)
+		}
+	}
+	for rowIndex, row := range data.Rows {
+		for index := range data.Headers {
+			cellName, _ := excelize.CoordinatesToCellName(index+1, rowIndex+2)
+			if err := file.SetCellValue(sheet, cellName, cell(data, row, index)); err != nil {
+				return fmt.Errorf("write XLSX cell: %w", err)
+			}
+		}
+	}
+	if len(data.Headers) == 0 {
+		return nil
+	}
+	lastCell, _ := excelize.CoordinatesToCellName(len(data.Headers), len(data.Rows)+1)
+	if err := file.AutoFilter(sheet, "A1:"+lastCell, nil); err != nil {
+		return fmt.Errorf("add XLSX filter: %w", err)
+	}
+	if err := file.SetPanes(sheet, &excelize.Panes{Freeze: true, YSplit: 1, TopLeftCell: "A2", ActivePane: "bottomLeft"}); err != nil {
+		return fmt.Errorf("freeze XLSX header: %w", err)
+	}
+	for index, header := range data.Headers {
+		column, _ := excelize.ColumnNumberToName(index + 1)
+		width := float64(len(header)) + 4
+		for _, row := range data.Rows {
+			if cellWidth := float64(len(cell(data, row, index))) + 2; cellWidth > width {
+				width = cellWidth
+			}
+		}
+		if width > 60 {
+			width = 60
+		}
+		if err := file.SetColWidth(sheet, column, column, width); err != nil {
+			return fmt.Errorf("set XLSX column width: %w", err)
+		}
+	}
+	return nil
+}

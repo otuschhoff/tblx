@@ -1,16 +1,19 @@
-package tblx
+package tblx_test
 
 import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/otuschhoff/tblx"
+	"github.com/otuschhoff/tblx/cli"
 )
 
 func TestGoldenTableStyles(t *testing.T) {
-	model := Table{Title: "Style sample", Columns: []Column{LeftColumn("Left"), RightColumn("Right"), FixedColumn("Fixed", 8)}, Rows: []Row{{"alpha", "1", "▇▇"}, {"beta", "22", "▃"}, SeparatorRow(), {"total", "23", ""}}, Footer: Row{"", "23", ""}}
-	assertStyleGolden(t, "golden_style_opsctl.txt", model.Render())
-	model.CLI.Style = string(StyleRounded)
-	assertStyleGolden(t, "golden_style_rounded.txt", model.Render())
+	model := tblx.Table{Title: "Style sample", Columns: []tblx.Column{tblx.LeftColumn("Left"), tblx.RightColumn("Right"), tblx.FixedColumn("Fixed", 8)}, Rows: []tblx.Row{{"alpha", "1", "▇▇"}, {"beta", "22", "▃"}, tblx.SeparatorRow(), {"total", "23", ""}}, Footer: tblx.Row{"", "23", ""}}
+	assertStyleGolden(t, "golden_style_opsctl.txt", cli.Render(model, cli.Options{Color: true}))
+	model.CLI.Style = string(tblx.StyleRounded)
+	assertStyleGolden(t, "golden_style_rounded.txt", cli.Render(model, cli.Options{Color: true}))
 }
 func assertStyleGolden(t *testing.T, name, actual string) {
 	t.Helper()

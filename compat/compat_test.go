@@ -32,3 +32,14 @@ func TestRowPainterAdapterHandlesNil(t *testing.T) {
 		t.Fatal("nil painter adapter must return nil")
 	}
 }
+
+func TestToneFromColors(t *testing.T) {
+	for _, test := range []struct {
+		colors text.Colors
+		want   tblx.Tone
+	}{{text.Colors{text.FgHiBlack}, tblx.ToneMuted}, {text.Colors{text.FgCyan}, tblx.ToneInfo}, {text.Colors{text.FgGreen}, tblx.ToneSuccess}, {text.Colors{text.FgYellow}, tblx.ToneWarning}, {text.Colors{text.FgRed}, tblx.ToneCritical}, {text.Colors{text.Bold}, tblx.ToneEmphasis}} {
+		if got := ToneFromColors(test.colors); got != test.want {
+			t.Errorf("ToneFromColors(%v) = %q, want %q", test.colors, got, test.want)
+		}
+	}
+}

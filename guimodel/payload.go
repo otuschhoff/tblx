@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/otuschhoff/tblx"
+	"github.com/otuschhoff/tblx/export"
 )
 
 //go:generate go run ./internal/generate
@@ -77,8 +78,8 @@ type Payload struct {
 }
 
 func PayloadFor(model tblx.Table) Payload {
-	model = visibleTable(model)
-	data := model.ExportData()
+	model, rowTones := visibleTable(model)
+	data := export.DataFor(model)
 	rows := data.Rows
 	if len(model.Footer) > 0 && len(rows) > 0 {
 		rows = rows[:len(rows)-1]
@@ -113,14 +114,19 @@ func PayloadFor(model tblx.Table) Payload {
 	for rowIndex, row := range model.Rows {
 		toneRows[rowIndex] = make([]Tone, len(model.Columns))
 		linkRows[rowIndex] = make([]string, len(model.Columns))
+		rowTone := rowTones[rowIndex]
 		for columnIndex, value := range row {
+			toneRows[rowIndex][columnIndex] = Tone(rowTone)
 			cell, ok := value.(tblx.Cell)
 			if !ok {
+				hasTones = hasTones || rowTone != tblx.ToneDefault
 				continue
 			}
-			toneRows[rowIndex][columnIndex] = Tone(cell.Tone)
+			if cell.Tone != tblx.ToneDefault {
+				toneRows[rowIndex][columnIndex] = Tone(cell.Tone)
+			}
 			linkRows[rowIndex][columnIndex] = cell.Link
-			hasTones = hasTones || cell.Tone != tblx.ToneDefault
+			hasTones = hasTones || toneRows[rowIndex][columnIndex] != ToneDefault
 			hasLinks = hasLinks || cell.Link != ""
 		}
 	}
@@ -163,15 +169,12 @@ func (payload Payload) Table() tblx.Table {
 
 func Table(payload Payload) tblx.Table { return payload.Table() }
 
-func visibleTable(model tblx.Table) tblx.Table {
+func visibleTable(model tblx.Table) (tblx.Table, []tblx.Tone) {
 	visible := make([]int, 0, len(model.Columns))
 	for index, column := range model.Columns {
 		if !column.Hidden {
 			visible = append(visible, index)
 		}
-	}
-	if len(visible) == len(model.Columns) {
-		return model
 	}
 	columns := make([]tblx.Column, len(visible))
 	for index, source := range visible {
@@ -182,6 +185,9 @@ func visibleTable(model tblx.Table) tblx.Table {
 			return nil
 		}
 		projected := make(tblx.Row, len(visible))
+		for index := range projected {
+			projected[index] = ""
+		}
 		for index, source := range visible {
 			if source < len(row) {
 				projected[index] = row[source]
@@ -190,15 +196,22 @@ func visibleTable(model tblx.Table) tblx.Table {
 		return projected
 	}
 	rows := make([]tblx.Row, 0, len(model.Rows))
+	rowTones := make([]tblx.Tone, 0, len(model.Rows))
 	for _, row := range model.Rows {
 		if !tblx.IsSeparatorRow(row) {
+			rowTone := tblx.ToneDefault
+			if model.RowTone != nil {
+				rowTone = model.RowTone(row)
+			}
 			rows = append(rows, projectRow(row))
+			rowTones = append(rowTones, rowTone)
 		}
 	}
 	model.Columns = columns
 	model.Rows = rows
 	model.Footer = projectRow(model.Footer)
-	return model
+	model.RowTone = nil
+	return model, rowTones
 }
 
 func payloadAlign(column tblx.Column) Align {

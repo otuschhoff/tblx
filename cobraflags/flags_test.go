@@ -2,6 +2,7 @@ package cobraflags
 
 import (
 	"github.com/otuschhoff/tblx"
+	"github.com/otuschhoff/tblx/export"
 	"github.com/spf13/cobra"
 	"testing"
 )
@@ -9,10 +10,10 @@ import (
 func TestAddExportFlagsPreservesBespokeFormats(t *testing.T) {
 	cmd := &cobra.Command{Use: "demo"}
 	var bespoke string
-	cmd.Flags().StringVar(&bespoke, tblx.ExportXLSX.FlagName(), "", "bespoke")
-	options := tblx.ExportOptions{}
+	cmd.Flags().StringVar(&bespoke, export.XLSX.FlagName(), "", "bespoke")
+	options := export.Options{}
 	AddExportFlags(cmd, &options)
-	if cmd.Flags().Lookup(tblx.ExportXLSX.FlagName()).Usage != "bespoke" || cmd.Flags().Lookup(tblx.ExportCSV.FlagName()).NoOptDefVal != "auto" {
+	if cmd.Flags().Lookup(export.XLSX.FlagName()).Usage != "bespoke" || cmd.Flags().Lookup(export.CSV.FlagName()).NoOptDefVal != "auto" {
 		t.Fatal("export flags were not registered compatibly")
 	}
 }

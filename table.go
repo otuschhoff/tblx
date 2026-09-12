@@ -2,10 +2,6 @@ package tblx
 
 import (
 	"fmt"
-	"io"
-
-	"github.com/jedib0t/go-pretty/v6/table"
-	"github.com/jedib0t/go-pretty/v6/text"
 )
 
 // Column describes one table column and its layout.
@@ -76,20 +72,6 @@ func LeftFixedColumn(header string, width int) Column {
 func MaxWidthColumn(header string, width int) Column {
 	return Column{Header: header, CLI: CLIColumnHints{WidthMax: width}}
 }
-func DefaultTableStyle() table.Style {
-	style := table.StyleRounded
-	style.Name = "RoundedContinuous"
-	style.Options.SeparateRows = false
-	style.Color.Border = text.Colors{text.FgHiBlack}
-	style.Color.Separator = text.Colors{text.FgHiBlack}
-	return style
-}
-func TableStyle(style Style) table.Style {
-	if style == StyleRounded {
-		return table.StyleRounded
-	}
-	return DefaultTableStyle()
-}
 func HeaderRow(columns []Column) Row {
 	if len(columns) == 0 {
 		return nil
@@ -99,10 +81,4 @@ func HeaderRow(columns []Column) Row {
 		header[index] = column.Header
 	}
 	return header
-}
-func (model Table) ColumnLayout() []table.ColumnConfig { return model.columnConfigs() }
-func RenderTo(writer io.Writer, model Table) {
-	if rendered := model.Render(); rendered != "" {
-		fmt.Fprintln(writer, rendered)
-	}
 }

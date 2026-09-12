@@ -18,6 +18,26 @@ func RowPainterAdapter(painter func(table.Row) text.Colors) func(tblx.Row) tblx.
 		return nil
 	}
 	return func(row tblx.Row) tblx.Tone {
-		return tblx.ToneFromColors(painter(table.Row(row)))
+		return ToneFromColors(painter(table.Row(row)))
 	}
+}
+
+func ToneFromColors(colors text.Colors) tblx.Tone {
+	for _, color := range colors {
+		switch color {
+		case text.FgHiBlack:
+			return tblx.ToneMuted
+		case text.FgGreen:
+			return tblx.ToneSuccess
+		case text.FgRed:
+			return tblx.ToneCritical
+		case text.FgYellow:
+			return tblx.ToneWarning
+		case text.FgCyan:
+			return tblx.ToneInfo
+		case text.Bold, text.Underline, text.FgHiWhite:
+			return tblx.ToneEmphasis
+		}
+	}
+	return tblx.ToneDefault
 }

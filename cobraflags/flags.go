@@ -2,6 +2,7 @@ package cobraflags
 
 import (
 	"github.com/otuschhoff/tblx"
+	"github.com/otuschhoff/tblx/export"
 	"github.com/spf13/cobra"
 )
 
@@ -15,8 +16,8 @@ const (
 	OrderColumnFlagUsage = "Move columns to the front in this order: col1[,col2...]; the rest keep their default order"
 )
 
-func AddExportFlags(cmd *cobra.Command, options *tblx.ExportOptions) {
-	for _, format := range tblx.ExportFormats {
+func AddExportFlags(cmd *cobra.Command, options *export.Options) {
+	for _, format := range export.Formats {
 		name := format.FlagName()
 		if cmd.Flags().Lookup(name) != nil {
 			continue
@@ -25,17 +26,17 @@ func AddExportFlags(cmd *cobra.Command, options *tblx.ExportOptions) {
 		cmd.Flags().Lookup(name).NoOptDefVal = "auto"
 	}
 }
-func exportTarget(options *tblx.ExportOptions, format tblx.ExportFormat) *string {
+func exportTarget(options *export.Options, format export.Format) *string {
 	switch format {
-	case tblx.ExportCSV:
+	case export.CSV:
 		return &options.CSV
-	case tblx.ExportJSON:
+	case export.JSON:
 		return &options.JSON
-	case tblx.ExportJSONL:
+	case export.JSONL:
 		return &options.JSONL
-	case tblx.ExportHTML:
+	case export.HTML:
 		return &options.HTML
-	case tblx.ExportXLSX:
+	case export.XLSX:
 		return &options.XLSX
 	default:
 		panic("unsupported export format: " + format)

@@ -1,10 +1,12 @@
 package deptest
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
+	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
@@ -45,6 +47,61 @@ func AssertExternalImports(t *testing.T, allowed ...string) {
 					t.Errorf("%s imports disallowed external dependency %q", entry.Name(), path)
 				}
 			}
+		}
+	}
+}
+
+type listedPackage struct {
+	ImportPath string
+	Standard   bool
+	DepOnly    bool
+}
+
+func dependencies(t *testing.T, patterns ...string) map[string]listedPackage {
+	t.Helper()
+	command := exec.Command("go", append([]string{"list", "-deps", "-json"}, patterns...)...)
+	output, err := command.Output()
+	if err != nil {
+		if exitError, ok := err.(*exec.ExitError); ok {
+			t.Fatalf("go list %s: %s", strings.Join(patterns, " "), exitError.Stderr)
+		}
+		t.Fatalf("go list %s: %v", strings.Join(patterns, " "), err)
+	}
+	result := make(map[string]listedPackage)
+	decoder := json.NewDecoder(strings.NewReader(string(output)))
+	for decoder.More() {
+		var item listedPackage
+		if err := decoder.Decode(&item); err != nil {
+			t.Fatalf("decode go list output for %s: %v", strings.Join(patterns, " "), err)
+		}
+		result[item.ImportPath] = item
+	}
+	return result
+}
+
+// AssertDependencyClosure verifies that the current package depends only on
+// the standard library and the dependency closures of the listed packages.
+func AssertDependencyClosure(t *testing.T, allowedPackages ...string) {
+	t.Helper()
+	current := dependencies(t, ".")
+	command := exec.Command("go", "list", "-f", "{{.ImportPath}}", ".")
+	output, err := command.Output()
+	if err != nil {
+		t.Fatalf("go list current package: %v", err)
+	}
+	currentPath := strings.TrimSpace(string(output))
+	allowed := make(map[string]struct{})
+	if len(allowedPackages) > 0 {
+		for path := range dependencies(t, allowedPackages...) {
+			allowed[path] = struct{}{}
+		}
+	}
+	for path, item := range current {
+		if item.Standard || path == currentPath {
+			continue
+		}
+		if _, ok := allowed[path]; !ok {
+			t.Errorf("dependency closure contains disallowed package %q", path)
 		}
 	}
 }

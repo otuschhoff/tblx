@@ -120,3 +120,84 @@ func TestPayloadForOmitsHiddenColumnsAndKeepsMetadataAligned(t *testing.T) {
 		t.Fatalf("projected payload = %#v", payload)
 	}
 }
+
+func TestPayloadForNormalizesSeparatorsAndAppliesRowTone(t *testing.T) {
+	model := tblx.Table{
+		Columns: []tblx.Column{{Header: "A"}, {Header: "B"}},
+		Rows: []tblx.Row{
+			{"first", tblx.Cell{Text: "warning", Tone: tblx.ToneWarning}},
+			tblx.SeparatorRow(),
+			{"second", "plain"},
+		},
+		RowTone: func(row tblx.Row) tblx.Tone {
+			if row[0] == "first" {
+				return tblx.ToneMuted
+			}
+			return tblx.ToneSuccess
+		},
+	}
+
+	payload := PayloadFor(model)
+	if !reflect.DeepEqual(payload.Rows, [][]string{{"first", "warning"}, {"second", "plain"}}) {
+		t.Fatalf("rows = %#v", payload.Rows)
+	}
+	wantTones := [][]Tone{{ToneMuted, ToneWarning}, {ToneSuccess, ToneSuccess}}
+	if !reflect.DeepEqual(payload.CellTones, wantTones) {
+		t.Fatalf("cell tones = %#v, want %#v", payload.CellTones, wantTones)
+	}
+}
+
+func TestPayloadForProjectsRowsFooterAndMetadataTogether(t *testing.T) {
+	model := tblx.Table{
+		Columns: []tblx.Column{{Header: "A"}, {Header: "SECRET", Hidden: true}, {Header: "B"}},
+		Rows: []tblx.Row{
+			tblx.SeparatorRow(),
+			{"first", "mute", tblx.Cell{Text: "linked", Tone: tblx.ToneWarning, Link: "object://first"}},
+			tblx.SeparatorRow(),
+			tblx.SeparatorRow(),
+			{"ragged"},
+			{"wide", "plain", "last", "discarded"},
+			tblx.SeparatorRow(),
+		},
+		Footer: tblx.Row{"TOTAL", "hidden total", "3", "discarded total"},
+		RowTone: func(row tblx.Row) tblx.Tone {
+			if len(row) > 1 && row[1] == "mute" {
+				return tblx.ToneMuted
+			}
+			return tblx.ToneDefault
+		},
+	}
+
+	payload := PayloadFor(model)
+	wantRows := [][]string{{"first", "linked"}, {"ragged", ""}, {"wide", "last"}}
+	if !reflect.DeepEqual(payload.Rows, wantRows) {
+		t.Fatalf("rows = %#v, want %#v", payload.Rows, wantRows)
+	}
+	if !reflect.DeepEqual(payload.Footer, []string{"TOTAL", "3"}) {
+		t.Fatalf("footer = %#v", payload.Footer)
+	}
+	if payload.Stats.TotalRows != len(wantRows) {
+		t.Fatalf("total rows = %d, want %d", payload.Stats.TotalRows, len(wantRows))
+	}
+	wantTones := [][]Tone{{ToneMuted, ToneWarning}, {ToneDefault, ToneDefault}, {ToneDefault, ToneDefault}}
+	if !reflect.DeepEqual(payload.CellTones, wantTones) {
+		t.Fatalf("cell tones = %#v, want %#v", payload.CellTones, wantTones)
+	}
+	wantLinks := [][]string{{"", "object://first"}, {"", ""}, {"", ""}}
+	if !reflect.DeepEqual(payload.CellLinks, wantLinks) {
+		t.Fatalf("cell links = %#v, want %#v", payload.CellLinks, wantLinks)
+	}
+
+	roundTrip := payload.Table()
+	linked, ok := roundTrip.Rows[0][1].(tblx.Cell)
+	if !ok || linked.Text != "linked" || linked.Tone != tblx.ToneWarning || linked.Link != "object://first" {
+		t.Fatalf("round-trip linked cell = %#v", roundTrip.Rows[0][1])
+	}
+}
+
+func TestPayloadForEmptyTable(t *testing.T) {
+	payload := PayloadFor(tblx.Table{})
+	if payload.Version != Version || payload.Stats.TotalRows != 0 || len(payload.Columns) != 0 || len(payload.Rows) != 0 || payload.Footer != nil || payload.CellTones != nil || payload.CellLinks != nil {
+		t.Fatalf("empty payload = %#v", payload)
+	}
+}
