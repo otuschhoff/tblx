@@ -238,7 +238,7 @@ func payloadGraph(graph *tblx.GraphHints) *Graph {
 	if graph == nil {
 		return nil
 	}
-	return &Graph{Of: graph.Of, Max: graph.Max, Warn: graph.Warn, Critical: graph.Critical}
+	return &Graph{Of: strings.ToValidUTF8(graph.Of, "\uFFFD"), Max: graph.Max, Warn: graph.Warn, Critical: graph.Critical}
 }
 
 func coreGraph(graph *Graph) *tblx.GraphHints {

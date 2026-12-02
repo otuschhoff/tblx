@@ -13,7 +13,9 @@ On Go 1.26.11, the verbose scan found zero symbol-level vulnerabilities. All sev
 
 The listed fixes for those notices require Go 1.26. Recheck them when the Go floor changes or compatible fixes become available. Workbook round trips passed before and after the upgrade, including sheet order and contents; Go 1.25 vet and shuffled tests, the race suite, module verification, and the tidy check passed after the upgrade.
 
-**Next: Phase 1a / E1**, export key uniqueness.
+**Phase 1a / E1 completed 2026-12-02.** A shared allocator preserves visible explicit keys first and gives later collisions deterministic suffixes. JSON and JSONL retain each column value, and GUI graph references use the resolved keys. Multi-table JSONL reserves its `_table` metadata key. Regression tests compare repeated JSON and JSONL output and cover explicit/generated collisions, hidden columns, malformed UTF-8, and GUI graph sources. Grouped JSON uses a separate table-title namespace; repeated table titles can still overwrite a group and should be handled separately from column keys.
+
+**Next: Phase 1b / E2**, XLSX worksheet name uniqueness.
 
 ## Findings in priority order
 

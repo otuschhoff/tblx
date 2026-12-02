@@ -3,6 +3,7 @@ package guimodel
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -107,6 +108,49 @@ func TestPayloadForGivesLegacyGraphAnExplicitSource(t *testing.T) {
 	payload := PayloadFor(model)
 	if payload.Columns[1].Kind != KindGraph || payload.Columns[1].Graph == nil || payload.Columns[1].Graph.Of != "used" {
 		t.Fatalf("legacy graph column = %#v", payload.Columns[1])
+	}
+}
+
+func TestPayloadForUsesResolvedKeysForGraphSources(t *testing.T) {
+	model := tblx.Table{
+		Columns: []tblx.Column{
+			{Key: "used", Header: "HIDDEN", Hidden: true},
+			{Header: "USED"},
+			tblx.LeftFixedColumn("GRAPH", 6),
+			{Key: "used", Header: "EXPLICIT"},
+			{Key: "used", Header: "DUPLICATE"},
+			{Header: "EXPLICIT GRAPH", Kind: tblx.KindGraph, Graph: &tblx.GraphHints{Of: "used"}},
+		},
+		Rows: []tblx.Row{{"hidden", "5", "===", "9", "2", "====="}},
+	}
+	payload := PayloadFor(model)
+	var keys []string
+	for _, column := range payload.Columns {
+		keys = append(keys, column.Key)
+	}
+	if want := []string{"used_3", "graph", "used", "used_2", "explicit_graph"}; !slices.Equal(keys, want) {
+		t.Fatalf("payload keys = %q, want %q", keys, want)
+	}
+	if graph := payload.Columns[1].Graph; graph == nil || graph.Of != "used_3" {
+		t.Fatalf("implicit graph = %#v, want source used_3", graph)
+	}
+	if graph := payload.Columns[4].Graph; graph == nil || graph.Of != "used" {
+		t.Fatalf("explicit graph = %#v, want source used", graph)
+	}
+	if got := PayloadFor(payload.Table()); !reflect.DeepEqual(got.Columns, payload.Columns) {
+		t.Fatalf("round-trip columns = %#v, want %#v", got.Columns, payload.Columns)
+	}
+}
+
+func TestPayloadForNormalizesExplicitGraphSourceLikeItsKey(t *testing.T) {
+	const source = "used\xff"
+	model := tblx.Table{Columns: []tblx.Column{
+		{Key: source},
+		{Header: "GRAPH", Kind: tblx.KindGraph, Graph: &tblx.GraphHints{Of: source}},
+	}}
+	columns := PayloadFor(model).Columns
+	if graph := columns[1].Graph; graph == nil || graph.Of != columns[0].Key {
+		t.Fatalf("graph = %#v, want source %q", graph, columns[0].Key)
 	}
 }
 

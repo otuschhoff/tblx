@@ -1,10 +1,12 @@
 package export
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -46,6 +48,94 @@ func TestDataForUsesCellDisplayText(t *testing.T) {
 	data := DataFor(model)
 	if got := data.Rows; !reflect.DeepEqual(got, [][]string{{"forty-two"}, {""}}) {
 		t.Fatalf("display rows = %#v", got)
+	}
+}
+
+func TestKeysAvoidsSuffixAndFallbackCollisions(t *testing.T) {
+	headers := []string{"A", "A", "A_2", "column_5", "!", "A", "A_3"}
+	want := []string{"a", "a_2", "a_2_2", "column_5", "column_5_2", "a_3", "a_3_2"}
+	if got := Keys(headers); !slices.Equal(got, want) {
+		t.Fatalf("Keys(%q) = %q, want %q", headers, got, want)
+	}
+}
+
+func TestDataForReservesExplicitKeys(t *testing.T) {
+	model := tblx.Table{Columns: []tblx.Column{
+		{Header: "A"}, {Key: "a", Header: "explicit"}, {Key: "a", Header: "duplicate"},
+		{Key: "a_2"}, {Key: "a_3", Hidden: true}, {Header: "A"}, {Key: "A"},
+		{Key: "bad\xff"}, {Key: "bad\uFFFD"},
+	}}
+	want := []string{"a_4", "a", "a_3", "a_2", "a_5", "A", "bad\uFFFD", "bad\uFFFD_2"}
+	if got := DataFor(model).Keys; !slices.Equal(got, want) {
+		t.Fatalf("DataFor keys = %q, want %q", got, want)
+	}
+}
+
+func TestWritePreservesCollidingJSONKeys(t *testing.T) {
+	directory := t.TempDir()
+	options := Options{JSON: filepath.Join(directory, "rows.json"), JSONL: filepath.Join(directory, "rows.jsonl")}
+	model := tblx.Table{
+		Columns: []tblx.Column{{Header: "A"}, {Header: "A"}, {Header: "A_2"}, {Key: "a"}},
+		Rows:    []tblx.Row{{"first", "second", "third", "explicit"}},
+	}
+	want := []map[string]string{{"a_2": "first", "a_3": "second", "a_2_2": "third", "a": "explicit"}}
+	for _, test := range []struct {
+		name string
+		path string
+	}{
+		{name: "JSON", path: options.JSON},
+		{name: "JSONL", path: options.JSONL},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var first []byte
+			for range 2 {
+				if err := WriteQuiet(model, options); err != nil {
+					t.Fatal(err)
+				}
+				encoded, err := os.ReadFile(test.path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if first != nil && !bytes.Equal(encoded, first) {
+					t.Fatalf("unstable output: first %s, then %s", first, encoded)
+				}
+				first = encoded
+				if test.name == "JSONL" {
+					encoded = []byte("[" + string(encoded) + "]")
+				}
+				var got []map[string]string
+				if err := json.Unmarshal(encoded, &got); err != nil || !reflect.DeepEqual(got, want) {
+					t.Fatalf("decoded rows = %v, want %v (err: %v)", got, want, err)
+				}
+			}
+		})
+	}
+}
+
+func TestWriteAllJSONLReservesTableMetadataKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rows.jsonl")
+	columns := []tblx.Column{{Key: "_table"}, {Key: "_table_2"}}
+	models := []tblx.Table{
+		{Title: "Source", Columns: columns, Rows: []tblx.Row{{"source data", "second value"}}},
+		{Title: "Target", Columns: columns, Rows: []tblx.Row{{"target data", "another value"}}},
+	}
+	if err := WriteAll(models, Options{JSONL: path}); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	wantRows := []map[string]string{
+		{"_table": "Source", "_table_2": "second value", "_table_3": "source data"},
+		{"_table": "Target", "_table_2": "another value", "_table_3": "target data"},
+	}
+	for _, want := range wantRows {
+		var got map[string]string
+		if err := decoder.Decode(&got); err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("decoded row = %v, want %v (err: %v)", got, want, err)
+		}
 	}
 }
 

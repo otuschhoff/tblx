@@ -44,6 +44,12 @@ New styled cells should use `Cell{Tone: ...}` instead of embedding ANSI escape s
 
 The root API accepts native `Table` and `Row` values. Callers still using go-pretty can migrate rows with `compat.FromPrettyRows` and row painters with `compat.RowPainterAdapter`. The adapter maps go-pretty colors to the native `Tone` set.
 
+## Export And GUI Keys
+
+JSON, JSONL, and GUI payloads assign one unique, case-sensitive key to each visible column. Explicit keys are reserved first. If several columns specify the same key, the first keeps it and later columns receive the first available suffix (`_2`, `_3`, and so on). Generated keys are assigned afterward, from left to right, using the normalized header or `column_N` for an empty result. Invalid UTF-8 in explicit keys is replaced before allocating suffixes. Hidden columns do not reserve keys.
+
+An explicit GUI graph source names a resolved column key. An implicit source uses the preceding visible column's resolved key. Multi-table JSONL reserves `_table` for the table label and gives a column using that key an available suffixed key; single-table JSONL, JSON, and GUI payloads do not reserve it.
+
 ## Code Quality
 
 Run `golangci-lint run ./...` for the standard checks and `golangci-lint fmt --diff ./...` to preview formatting changes. See the [refactoring guide](docs/refactoring.md) for tool versions, the optional NilAway report, known findings, and the remediation order.

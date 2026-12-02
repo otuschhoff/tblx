@@ -72,19 +72,56 @@ type Data struct {
 
 var keyPattern = regexp.MustCompile(`[^a-z0-9]+`)
 
-func Keys(headers []string) []string {
+func Keys(headers []string) []string { return columnKeys(headers, nil) }
+
+type keyAllocator map[string]int
+
+func (used keyAllocator) reserve(key string) bool {
+	if used[key] != 0 {
+		return false
+	}
+	used[key] = 2
+	return true
+}
+
+func (used keyAllocator) claim(base string) string {
+	if used.reserve(base) {
+		return base
+	}
+	for suffix := used[base]; ; suffix++ {
+		key := fmt.Sprintf("%s_%d", base, suffix)
+		if used.reserve(key) {
+			used[base] = suffix + 1
+			return key
+		}
+	}
+}
+
+func columnKeys(headers []string, columns []tblx.Column, reserved ...string) []string {
 	keys := make([]string, len(headers))
-	counts := make(map[string]int)
+	used := make(keyAllocator, len(headers)+len(reserved))
+	for _, key := range reserved {
+		used.reserve(key)
+	}
+	for index, column := range columns {
+		if key := strings.ToValidUTF8(column.Key, "\uFFFD"); key != "" && used.reserve(key) {
+			keys[index] = key
+		}
+	}
+	for index, column := range columns {
+		if keys[index] == "" && column.Key != "" {
+			keys[index] = used.claim(strings.ToValidUTF8(column.Key, "\uFFFD"))
+		}
+	}
 	for index, header := range headers {
-		key := strings.Trim(keyPattern.ReplaceAllString(strings.ToLower(strings.TrimSpace(header)), "_"), "_")
-		if key == "" {
-			key = fmt.Sprintf("column_%d", index+1)
+		if keys[index] != "" {
+			continue
 		}
-		counts[key]++
-		if counts[key] > 1 {
-			key = fmt.Sprintf("%s_%d", key, counts[key])
+		base := strings.Trim(keyPattern.ReplaceAllString(strings.ToLower(strings.TrimSpace(header)), "_"), "_")
+		if base == "" {
+			base = fmt.Sprintf("column_%d", index+1)
 		}
-		keys[index] = key
+		keys[index] = used.claim(base)
 	}
 	return keys
 }
@@ -102,12 +139,7 @@ func DataFor(model tblx.Table) Data {
 	for index, column := range columns {
 		headers[index] = tblx.StripANSI(column.Header)
 	}
-	data := Data{Title: tblx.StripANSI(model.Title), Headers: headers, Keys: Keys(headers), Columns: columns}
-	for index, column := range columns {
-		if column.Key != "" {
-			data.Keys[index] = column.Key
-		}
-	}
+	data := Data{Title: tblx.StripANSI(model.Title), Headers: headers, Keys: columnKeys(headers, columns), Columns: columns}
 	appendRow := func(row tblx.Row) {
 		raw := make([]string, len(visible))
 		clean := make([]string, len(visible))
@@ -377,11 +409,15 @@ func writeJSON(path string, tables []Data) error {
 
 func writeJSONL(path string, tables []Data) error {
 	var document strings.Builder
+	const tableKey = "_table"
 	for index, data := range tables {
 		label := exportLabel(data, index)
+		if len(tables) > 1 {
+			data.Keys = columnKeys(data.Headers, data.Columns, tableKey)
+		}
 		for _, object := range objects(data) {
 			if len(tables) > 1 {
-				object["_table"] = label
+				object[tableKey] = label
 			}
 			encoded, err := json.Marshal(object)
 			if err != nil {
