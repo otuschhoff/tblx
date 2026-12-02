@@ -71,14 +71,37 @@ func TestWriteSharedFormats(t *testing.T) {
 	if err := json.Unmarshal(raw, &objects); err != nil || objects[0]["svm"] != "svm1" {
 		t.Fatalf("JSON = %s, err = %v", raw, err)
 	}
-	workbook, err := excelize.OpenFile(options.XLSX)
+	workbook := openTestWorkbook(t, options.XLSX)
+	if got, want := workbook.GetSheetList(), []string{"Capacity"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("sheets = %v, want %v", got, want)
+	}
+	rows, err := workbook.GetRows("Capacity")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer workbook.Close()
-	if workbook.GetSheetName(0) != "Capacity" {
-		t.Fatalf("sheet = %q", workbook.GetSheetName(0))
+	wantRows := [][]string{
+		{"SVM", "USED", "GRAPH"},
+		{"svm1", "500 GB", tblx.StripANSI(tblx.MetricGraphCell(5, 10, 6))},
+		{"svm2", "1 TB"},
+		{"TOTAL", "1.5 TB"},
 	}
+	if !reflect.DeepEqual(rows, wantRows) {
+		t.Fatalf("Capacity rows = %q, want %q", rows, wantRows)
+	}
+}
+
+func openTestWorkbook(t *testing.T, path string) *excelize.File {
+	t.Helper()
+	workbook, err := excelize.OpenFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := workbook.Close(); err != nil {
+			t.Errorf("close workbook: %v", err)
+		}
+	})
+	return workbook
 }
 
 func TestWriteUsesNeutralDefaultsAndCustomHTMLTheme(t *testing.T) {
@@ -134,6 +157,32 @@ func TestWriteAllPreservesMultiTableLayout(t *testing.T) {
 	for _, name := range []string{"01 First.csv", "02 Second.csv"} {
 		if _, err := os.Stat(filepath.Join(directory, "tables", name)); err != nil {
 			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestWriteAllXLSXPreservesSheetOrderAndContents(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "tables.xlsx")
+	models := []tblx.Table{
+		{Title: "Source", Columns: tblx.TextColumns("NAME", "COUNT"), Rows: []tblx.Row{{"local", 2}}},
+		{Title: "Target", Columns: tblx.TextColumns("STATUS"), Rows: []tblx.Row{{"ready"}}},
+	}
+	if err := WriteAll(models, Options{XLSX: path}); err != nil {
+		t.Fatal(err)
+	}
+	workbook := openTestWorkbook(t, path)
+	if got, want := workbook.GetSheetList(), []string{"Source", "Target"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("sheets = %v, want %v", got, want)
+	}
+	wantRows := [][][]string{{{"NAME", "COUNT"}, {"local", "2"}}, {{"STATUS"}, {"ready"}}}
+	for index, model := range models {
+		rows, err := workbook.GetRows(model.Title)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(rows, wantRows[index]) {
+			t.Errorf("%s rows = %q, want %q", model.Title, rows, wantRows[index])
 		}
 	}
 }

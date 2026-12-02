@@ -2,6 +2,19 @@
 
 Reviewed 2026-12-02 at `bf67231` with the lint profiles in this change. Scope: the Go module and tests, its public adapters, CI, and the GUI v1 generator and artifacts. No source fixes or dependency upgrades are included in this review.
 
+## Remediation status
+
+**Phase 0 / S1 completed 2026-12-02.** Excelize is pinned to `v2.11.1-0.20260915055537-22f76f9acb94`, a patched upstream revision that preserves the Go 1.25 minimum. The stable `v2.11.1` and the later revisions that fix the remaining Excelize notices require Go 1.26. The selected revision also moved `x/text` to `v0.41.0` and `x/net` past the fix for `GO-2026-5026`.
+
+On Go 1.26.11, the verbose scan found zero symbol-level vulnerabilities. All seven original symbol-level IDs listed below are absent, as are seven previously reported package-level notices and three module-level notices. The scan still lists the following notices without a call trace from tblx:
+
+- Package-level: `GO-2026-6866`, `GO-2026-6860` (`x/net`); `GO-2026-6695`, `GO-2026-6687`, `GO-2026-6685` (Excelize).
+- Module-level: `GO-2026-6617`, `GO-2026-6612`, `GO-2026-6611`, `GO-2026-6610`, `GO-2026-6603` (`x/net`); `GO-2026-6355`, `GO-2026-6354`, `GO-2026-5932` (`x/crypto`).
+
+The listed fixes for those notices require Go 1.26. Recheck them when the Go floor changes or compatible fixes become available. Workbook round trips passed before and after the upgrade, including sheet order and contents; Go 1.25 vet and shuffled tests, the race suite, module verification, and the tidy check passed after the upgrade.
+
+**Next: Phase 1a / E1**, export key uniqueness.
+
 ## Findings in priority order
 
 | ID | Priority | Evidence and recommendation |
