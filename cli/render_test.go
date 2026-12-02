@@ -2,6 +2,8 @@ package cli
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -74,6 +76,20 @@ func TestRenderToMatchesRenderAndSkipsEmpty(t *testing.T) {
 	RenderTo(&output, tblx.Table{}, Options{Color: true})
 	if output.Len() != 0 {
 		t.Fatalf("empty RenderTo = %q", output.String())
+	}
+}
+
+type shortWriter struct{}
+
+func (shortWriter) Write(data []byte) (int, error) { return len(data) - 1, nil }
+
+func TestRenderToCheckedDetectsShortWriteAndSkipsEmpty(t *testing.T) {
+	model := tblx.Table{Columns: tblx.TextColumns("VALUE"), Rows: []tblx.Row{{"one"}}}
+	if err := RenderToChecked(shortWriter{}, model, Options{}); !errors.Is(err, io.ErrShortWrite) {
+		t.Fatalf("render error = %v, want %v", err, io.ErrShortWrite)
+	}
+	if err := RenderToChecked(shortWriter{}, tblx.Table{}, Options{}); err != nil {
+		t.Fatalf("empty render should not write: %v", err)
 	}
 }
 

@@ -22,7 +22,11 @@ func AddExportFlags(cmd *cobra.Command, options *export.Options) {
 		if cmd.Flags().Lookup(name) != nil {
 			continue
 		}
-		cmd.Flags().StringVar(exportTarget(options, format), name, "", format.Usage())
+		target := exportTarget(options, format)
+		if target == nil {
+			continue
+		}
+		cmd.Flags().StringVar(target, name, "", format.Usage())
 		cmd.Flags().Lookup(name).NoOptDefVal = "auto"
 	}
 }
@@ -39,7 +43,7 @@ func exportTarget(options *export.Options, format export.Format) *string {
 	case export.XLSX:
 		return &options.XLSX
 	default:
-		panic("unsupported export format: " + format)
+		return nil
 	}
 }
 func AddViewFlags(cmd *cobra.Command, options *tblx.ViewOptions) {

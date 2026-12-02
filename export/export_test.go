@@ -3,6 +3,8 @@ package export
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -137,6 +139,54 @@ func TestWriteAllJSONLReservesTableMetadataKey(t *testing.T) {
 		if err := decoder.Decode(&got); err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("decoded row = %v, want %v (err: %v)", got, want, err)
 		}
+	}
+}
+
+type announcementWriter func([]byte) (int, error)
+
+func (writer announcementWriter) Write(data []byte) (int, error) { return writer(data) }
+
+func TestWriteWithAnnouncementsStopsAfterAnnouncementFailure(t *testing.T) {
+	writeErr := errors.New("test announcement failed")
+	for _, test := range []struct {
+		name string
+		err  error
+		want error
+	}{
+		{name: "writer error", err: writeErr, want: writeErr},
+		{name: "short write", want: io.ErrShortWrite},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			options := Options{CSV: filepath.Join(dir, "table.csv"), JSON: filepath.Join(dir, "table.json")}
+			writer := announcementWriter(func([]byte) (int, error) { return 0, test.err })
+			if err := WriteWithAnnouncements(testTable(), options, writer); !errors.Is(err, test.want) {
+				t.Errorf("export error = %v, want %v", err, test.want)
+			}
+			if _, err := os.Stat(options.CSV); err != nil {
+				t.Errorf("completed CSV should remain: %v", err)
+			}
+			if _, err := os.Stat(options.JSON); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("JSON export should not have started; stat error = %v", err)
+			}
+		})
+	}
+}
+
+func TestRequestedAndWriteIgnoreUnsupportedFormats(t *testing.T) {
+	previous := Formats
+	t.Cleanup(func() { Formats = previous })
+	Formats = []Format{Format("unknown"), JSON, CSV}
+	path := filepath.Join(t.TempDir(), "table.json")
+	options := Options{JSON: path, CSV: " "}
+	if got := options.Requested(); !slices.Equal(got, []Format{JSON}) {
+		t.Fatalf("requested formats = %v, want [json]", got)
+	}
+	if err := WriteQuiet(testTable(), options); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
 	}
 }
 

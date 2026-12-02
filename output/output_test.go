@@ -2,6 +2,8 @@ package output
 
 import (
 	"bytes"
+	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -30,6 +32,40 @@ func TestStdoutSinkRendersTable(t *testing.T) {
 	}
 	if output.String() != cli.Render(model, cli.Options{Color: true})+"\n" {
 		t.Fatalf("sink output = %q", output.String())
+	}
+}
+
+func TestStdoutSinkRoutesExportAnnouncementToOut(t *testing.T) {
+	var output bytes.Buffer
+	sink := StdoutSink{Out: &output}
+	model := tblx.Table{Columns: tblx.TextColumns("VALUE"), Rows: []tblx.Row{{"one"}}}
+	path := filepath.Join(t.TempDir(), "table.json")
+	if err := sink.Table(model, export.Options{JSON: path}); err != nil {
+		t.Fatal(err)
+	}
+	want := cli.Render(model, cli.Options{Color: true}) + "\nwrote 1 rows to " + path + "\n"
+	if output.String() != want {
+		t.Errorf("sink output = %q, want %q", output.String(), want)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type failingWriter struct{ err error }
+
+func (writer failingWriter) Write([]byte) (int, error) { return 0, writer.err }
+
+func TestStdoutSinkReturnsRenderErrorBeforeExport(t *testing.T) {
+	model := tblx.Table{Columns: tblx.TextColumns("VALUE"), Rows: []tblx.Row{{"one"}}}
+	writeErr := errors.New("test writer failed")
+	sink := StdoutSink{Out: failingWriter{err: writeErr}}
+	path := filepath.Join(t.TempDir(), "table.json")
+	if err := sink.Table(model, export.Options{JSON: path}); !errors.Is(err, writeErr) {
+		t.Errorf("sink error = %v, want %v", err, writeErr)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("export should not have started; stat error = %v", err)
 	}
 }
 

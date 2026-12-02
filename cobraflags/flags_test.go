@@ -1,10 +1,11 @@
 package cobraflags
 
 import (
+	"testing"
+
 	"github.com/otuschhoff/tblx"
 	"github.com/otuschhoff/tblx/export"
 	"github.com/spf13/cobra"
-	"testing"
 )
 
 func TestAddExportFlagsPreservesBespokeFormats(t *testing.T) {
@@ -17,6 +18,25 @@ func TestAddExportFlagsPreservesBespokeFormats(t *testing.T) {
 		t.Fatal("export flags were not registered compatibly")
 	}
 }
+func TestAddExportFlagsIgnoresUnsupportedFormats(t *testing.T) {
+	previous := export.Formats
+	t.Cleanup(func() { export.Formats = previous })
+	unknown := export.Format("unknown")
+	export.Formats = []export.Format{unknown, export.JSON}
+	cmd := &cobra.Command{Use: "demo"}
+	var options export.Options
+	AddExportFlags(cmd, &options)
+	if cmd.Flags().Lookup(unknown.FlagName()) != nil {
+		t.Fatal("registered unsupported export flag")
+	}
+	if err := cmd.ParseFlags([]string{"--output-json"}); err != nil {
+		t.Fatal(err)
+	}
+	if options.JSON != "auto" || cmd.Flags().Lookup(export.CSV.FlagName()) != nil {
+		t.Fatalf("JSON option = %q; omitted CSV flag was registered: %v", options.JSON, cmd.Flags().Lookup(export.CSV.FlagName()) != nil)
+	}
+}
+
 func TestAddViewFlagsRegistersAndRespectsExistingFlags(t *testing.T) {
 	cmd := &cobra.Command{Use: "demo"}
 	var state []string

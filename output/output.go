@@ -21,8 +21,10 @@ func (sink StdoutSink) Table(model tblx.Table, options export.Options) error {
 	if writer == nil {
 		writer = os.Stdout
 	}
-	cli.RenderTo(writer, model, cli.Options{Color: true})
-	return export.Write(model, options)
+	if err := cli.RenderToChecked(writer, model, cli.Options{Color: true}); err != nil {
+		return err
+	}
+	return export.WriteWithAnnouncements(model, options, writer)
 }
 
 var defaultSinkState = struct {

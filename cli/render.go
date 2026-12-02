@@ -96,10 +96,25 @@ func Render(model tblx.Table, options Options) string {
 	}
 	return rendered
 }
+// RenderTo writes the rendered table and discards write errors for compatibility.
 func RenderTo(writer io.Writer, model tblx.Table, options Options) {
-	if rendered := Render(model, options); rendered != "" {
-		fmt.Fprintln(writer, rendered)
+	_ = RenderToChecked(writer, model, options)
+}
+
+// RenderToChecked writes a nonempty rendered table and a newline, returning write errors.
+func RenderToChecked(writer io.Writer, model tblx.Table, options Options) error {
+	rendered := Render(model, options)
+	if rendered == "" {
+		return nil
 	}
+	written, err := fmt.Fprintln(writer, rendered)
+	if err != nil {
+		return fmt.Errorf("write rendered table: %w", err)
+	}
+	if written != len(rendered)+1 {
+		return io.ErrShortWrite
+	}
+	return nil
 }
 
 func prettyAlign(align tblx.Align) text.Align {

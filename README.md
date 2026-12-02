@@ -52,6 +52,14 @@ New styled cells should use `Cell{Tone: ...}` instead of embedding ANSI escape s
 
 The root API accepts native `Table` and `Row` values. Callers still using go-pretty can migrate rows with `compat.FromPrettyRows` and row painters with `compat.RowPainterAdapter`. The adapter maps go-pretty colors to the native `Tone` set.
 
+## Output And Exports
+
+`output.StdoutSink` writes the rendered table and export announcements to `Out`, or to stdout when `Out` is nil. A render write failure is returned before any export starts. An announcement failure is returned after its file has been written; already-written files remain and subsequent exports are skipped.
+
+Use `cli.RenderToChecked` to handle write errors when rendering directly. `cli.RenderTo` remains best effort. Direct `export.Write` and `export.WriteAll` calls announce to stdout; use `export.WriteWithAnnouncements` to choose another writer or `export.WriteQuiet` to suppress announcements.
+
+`export.Formats` can still select and order the built-in formats. Export selection and Cobra flag registration ignore unsupported entries. Do not modify the slice while exports or flag registration are running.
+
 ## Export And GUI Keys
 
 JSON, JSONL, and GUI payloads assign one unique, case-sensitive key to each visible column. Explicit keys are reserved first. If several columns specify the same key, the first keeps it and later columns receive the first available suffix (`_2`, `_3`, and so on). Generated keys are assigned afterward, from left to right, using the normalized header or `column_N` for an empty result. Invalid UTF-8 in explicit keys is replaced before allocating suffixes. Hidden columns do not reserve keys.

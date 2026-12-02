@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -27,6 +28,8 @@ const (
 	XLSX  Format = "xlsx"
 )
 
+// Formats controls the order of supported formats for exports and export flags.
+// Unsupported entries are ignored. Do not modify Formats during concurrent use.
 var Formats = []Format{CSV, JSON, JSONL, HTML, XLSX}
 
 func (format Format) FlagName() string { return "output-" + string(format) }
@@ -61,7 +64,13 @@ type HTMLTheme struct{ CSS string }
 
 var DefaultHTMLTheme = HTMLTheme{CSS: "body{margin:24px;background:#101317;color:#e6e9ee;font:14px ui-monospace,SFMono-Regular,Consolas,monospace}" + "h1{font-size:18px;margin:0 0 16px;white-space:pre}" + "table{border-collapse:collapse;white-space:pre}" + "th,td{border:1px solid #39414b;padding:5px 8px}" + "th{position:sticky;top:0;background:#212832;color:#eef2f6;text-align:left}" + "tbody tr:nth-child(even){background:#171d24}" + ".numeric{text-align:right}.graph{letter-spacing:0}" + ".ansi-grey{color:#777}.ansi-white{color:#f5f5f5}.ansi-yellow{color:#f0c674}" + ".ansi-red{color:#ef5350}.ansi-green{color:#66bb6a}.ansi-cyan{color:#4dd0e1}" + ".ansi-bold{font-weight:700}.ansi-underline{text-decoration:underline}"}
 
-func (options Options) Requested() []Format { return requested(options) }
+func (options Options) Requested() []Format {
+	var formats []Format
+	for _, request := range requestedExports(options) {
+		formats = append(formats, request.format)
+	}
+	return formats
+}
 
 type Data struct {
 	Title   string
@@ -207,15 +216,22 @@ func displayCell(value any) any {
 }
 
 func Write(model tblx.Table, options Options) error {
-	return writeTableModels([]tblx.Table{model}, options, true)
+	return WriteWithAnnouncements(model, options, os.Stdout)
 }
 
 func WriteQuiet(model tblx.Table, options Options) error {
-	return writeTableModels([]tblx.Table{model}, options, false)
+	return WriteWithAnnouncements(model, options, nil)
 }
 
 func WriteAll(models []tblx.Table, options Options) error {
-	return writeTableModels(models, options, true)
+	return writeTableModels(models, options, os.Stdout)
+}
+
+// WriteWithAnnouncements writes exports and reports successful paths to announcements.
+// A nil writer suppresses announcements. A write error stops subsequent exports;
+// files already written remain in place.
+func WriteWithAnnouncements(model tblx.Table, options Options, announcements io.Writer) error {
+	return writeTableModels([]tblx.Table{model}, options, announcements)
 }
 
 func ResolvePath(value, name string, format Format) string {
@@ -230,14 +246,19 @@ func ResolvePath(value, name string, format Format) string {
 	return fmt.Sprintf("%s %s.%s", base, time.Now().Format("2006-01-02 15-04-05"), format)
 }
 
-func requested(options Options) []Format {
-	var formats []Format
+type exportRequest struct {
+	format Format
+	path   string
+}
+
+func requestedExports(options Options) []exportRequest {
+	var requests []exportRequest
 	for _, format := range Formats {
-		if strings.TrimSpace(*target(&options, format)) != "" {
-			formats = append(formats, format)
+		if path := target(&options, format); path != nil && strings.TrimSpace(*path) != "" {
+			requests = append(requests, exportRequest{format: format, path: *path})
 		}
 	}
-	return formats
+	return requests
 }
 
 func target(options *Options, format Format) *string {
@@ -264,9 +285,9 @@ func htmlTheme(options Options) HTMLTheme {
 	return DefaultHTMLTheme
 }
 
-func writeTableModels(models []tblx.Table, options Options, announce bool) error {
-	formats := requested(options)
-	if len(formats) == 0 || len(models) == 0 {
+func writeTableModels(models []tblx.Table, options Options, announcements io.Writer) error {
+	requests := requestedExports(options)
+	if len(requests) == 0 || len(models) == 0 {
 		return nil
 	}
 	tables := make([]Data, 0, len(models))
@@ -276,14 +297,21 @@ func writeTableModels(models []tblx.Table, options Options, announce bool) error
 		tables = append(tables, data)
 		rows += len(data.Rows)
 	}
-	for _, format := range formats {
-		path := ResolvePath(*target(&options, format), options.BaseName, format)
-		written, err := writeExport(path, format, tables, options)
+	for _, request := range requests {
+		path := ResolvePath(request.path, options.BaseName, request.format)
+		written, err := writeExport(path, request.format, tables, options)
 		if err != nil {
 			return err
 		}
-		if announce {
-			fmt.Printf("wrote %d rows to %s\n", rows, strings.Join(written, ", "))
+		if announcements != nil {
+			message := fmt.Sprintf("wrote %d rows to %s\n", rows, strings.Join(written, ", "))
+			count, err := io.WriteString(announcements, message)
+			if err != nil {
+				return fmt.Errorf("write export announcement: %w", err)
+			}
+			if count != len(message) {
+				return fmt.Errorf("write export announcement: %w", io.ErrShortWrite)
+			}
 		}
 	}
 	return nil
