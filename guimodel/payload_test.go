@@ -39,9 +39,9 @@ func TestPayloadForV1ProjectionAndRoundTrip(t *testing.T) {
 	if roundTrip.Columns[2].Graph == nil || roundTrip.Columns[2].Graph.Warn != 70 {
 		t.Fatalf("round-trip graph = %#v", roundTrip.Columns[2].Graph)
 	}
-	first := roundTrip.Rows[0][0].(tblx.Cell)
-	second := roundTrip.Rows[0][1].(tblx.Cell)
-	if first.Link != "object://vol1" || second.Tone != tblx.ToneWarning {
+	first, firstOK := roundTrip.Rows[0][0].(tblx.Cell)
+	second, secondOK := roundTrip.Rows[0][1].(tblx.Cell)
+	if !firstOK || !secondOK || first.Link != "object://vol1" || second.Tone != tblx.ToneWarning {
 		t.Fatalf("round-trip cells = %#v", roundTrip.Rows[0])
 	}
 }
@@ -251,6 +251,33 @@ func TestPayloadForEmptyTable(t *testing.T) {
 }
 
 func TestPayloadForConformsToV1Schema(t *testing.T) {
+	resolved := resolveV1Schema(t)
+	viewed := graphSourceModel(t)
+	for _, test := range payloadSchemaCases(viewed) {
+		t.Run(test.name, func(t *testing.T) {
+			payload := PayloadFor(test.model)
+			encoded, err := json.Marshal(payload)
+			if err != nil {
+				t.Fatalf("marshal payload: %v", err)
+			}
+			var instance any
+			if err := json.Unmarshal(encoded, &instance); err != nil {
+				t.Fatal(err)
+			}
+			if err := resolved.Validate(instance); err != nil {
+				t.Errorf("validate payload: %v", err)
+			}
+			assertPayloadShape(t, payload)
+			assertPayloadColumnReferences(t, payload.Columns)
+			if test.check != nil {
+				test.check(t, payload)
+			}
+		})
+	}
+}
+
+func resolveV1Schema(t *testing.T) *jsonschema.Resolved {
+	t.Helper()
 	content, err := os.ReadFile("schema/payload.v1.schema.json")
 	if err != nil {
 		t.Fatal(err)
@@ -263,6 +290,11 @@ func TestPayloadForConformsToV1Schema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return resolved
+}
+
+func graphSourceModel(t *testing.T) tblx.Table {
+	t.Helper()
 	graphModel := tblx.Table{Columns: []tblx.Column{
 		{Key: "source", Header: "SOURCE", Kind: tblx.KindNumber},
 		{Key: "hidden", Header: "HIDDEN", Kind: tblx.KindNumber},
@@ -278,11 +310,17 @@ func TestPayloadForConformsToV1Schema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, test := range []struct {
-		name  string
-		model tblx.Table
-		check func(*testing.T, Payload)
-	}{
+	return viewed
+}
+
+type payloadSchemaCase struct {
+	name  string
+	model tblx.Table
+	check func(*testing.T, Payload)
+}
+
+func payloadSchemaCases(viewed tblx.Table) []payloadSchemaCase {
+	return []payloadSchemaCase{
 		{name: "empty"},
 		{name: "zero rows", model: tblx.Table{Columns: tblx.TextColumns("VALUE"), Footer: tblx.Row{"TOTAL"}}},
 		{name: "zero visible columns", model: tblx.Table{
@@ -306,17 +344,7 @@ func TestPayloadForConformsToV1Schema(t *testing.T) {
 				}
 				return tblx.ToneMuted
 			},
-		}, check: func(t *testing.T, payload Payload) {
-			if payload.Columns[0].Kind != KindText || payload.Columns[0].Align != AlignLeft {
-				t.Errorf("unsupported kind projection = %+v", payload.Columns[0])
-			}
-			if want := [][]Tone{{ToneMuted, ToneMuted}, {ToneWarning, ToneDefault}, {ToneMuted, ToneMuted}}; !reflect.DeepEqual(payload.CellTones, want) {
-				t.Errorf("cell tones = %v, want %v", payload.CellTones, want)
-			}
-			if want := [][]string{{"", "object://entry"}, {"", ""}, {"", ""}}; !reflect.DeepEqual(payload.CellLinks, want) {
-				t.Errorf("cell links = %v, want %v", payload.CellLinks, want)
-			}
-		}},
+		}, check: assertUnknownKindAndToneProjection},
 		{name: "alignment", model: tblx.Table{
 			Columns: []tblx.Column{
 				{Header: "INFERRED"},
@@ -344,37 +372,33 @@ func TestPayloadForConformsToV1Schema(t *testing.T) {
 			{Kind: tblx.KindGraph},
 			{Key: "hinted", Kind: tblx.KindNumber, Graph: &tblx.GraphHints{}},
 			{Kind: tblx.KindGraph, Graph: &tblx.GraphHints{Of: "hinted"}},
-		}}, check: func(t *testing.T, payload Payload) {
-			if graph := payload.Columns[0].Graph; graph == nil || *graph != (Graph{Critical: 90}) {
-				t.Errorf("graph = %+v, want only a critical threshold", graph)
-			}
-			if graph := payload.Columns[1].Graph; graph == nil || graph.Of != "" {
-				t.Errorf("graph with no preceding non-graph source = %+v", graph)
-			}
-			if graph := payload.Columns[3].Graph; graph == nil || graph.Of != "" {
-				t.Errorf("graph referring to a column with graph hints = %+v", graph)
-			}
-		}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			payload := PayloadFor(test.model)
-			encoded, err := json.Marshal(payload)
-			if err != nil {
-				t.Errorf("marshal payload: %v", err)
-			} else {
-				var instance any
-				if err := json.Unmarshal(encoded, &instance); err != nil {
-					t.Fatal(err)
-				}
-				if err := resolved.Validate(instance); err != nil {
-					t.Errorf("validate payload: %v", err)
-				}
-			}
-			assertPayloadShape(t, payload)
-			if test.check != nil {
-				test.check(t, payload)
-			}
-		})
+		}}, check: assertNonfiniteGraphProjection},
+	}
+}
+
+func assertUnknownKindAndToneProjection(t *testing.T, payload Payload) {
+	t.Helper()
+	if payload.Columns[0].Kind != KindText || payload.Columns[0].Align != AlignLeft {
+		t.Errorf("unsupported kind projection = %+v", payload.Columns[0])
+	}
+	if want := [][]Tone{{ToneMuted, ToneMuted}, {ToneWarning, ToneDefault}, {ToneMuted, ToneMuted}}; !reflect.DeepEqual(payload.CellTones, want) {
+		t.Errorf("cell tones = %v, want %v", payload.CellTones, want)
+	}
+	if want := [][]string{{"", "object://entry"}, {"", ""}, {"", ""}}; !reflect.DeepEqual(payload.CellLinks, want) {
+		t.Errorf("cell links = %v, want %v", payload.CellLinks, want)
+	}
+}
+
+func assertNonfiniteGraphProjection(t *testing.T, payload Payload) {
+	t.Helper()
+	if graph := payload.Columns[0].Graph; graph == nil || *graph != (Graph{Critical: 90}) {
+		t.Errorf("graph = %+v, want only a critical threshold", graph)
+	}
+	if graph := payload.Columns[1].Graph; graph == nil || graph.Of != "" {
+		t.Errorf("graph with no preceding non-graph source = %+v", graph)
+	}
+	if graph := payload.Columns[3].Graph; graph == nil || graph.Of != "" {
+		t.Errorf("graph referring to a column with graph hints = %+v", graph)
 	}
 }
 
@@ -398,14 +422,18 @@ func assertPayloadShape(t *testing.T, payload Payload) {
 			t.Errorf("row %d and its metadata must have width %d", index, width)
 		}
 	}
-	columns := make(map[string]Column, width)
-	for _, column := range payload.Columns {
+}
+
+func assertPayloadColumnReferences(t *testing.T, projected []Column) {
+	t.Helper()
+	columns := make(map[string]Column, len(projected))
+	for _, column := range projected {
 		if _, exists := columns[column.Key]; exists || column.Key == "" {
 			t.Errorf("duplicate or empty key %q", column.Key)
 		}
 		columns[column.Key] = column
 	}
-	for _, column := range payload.Columns {
+	for _, column := range projected {
 		if column.Graph != nil && column.Graph.Of != "" {
 			if source, exists := columns[column.Graph.Of]; !exists || source.Kind == KindGraph || source.Graph != nil || column.Key == column.Graph.Of {
 				t.Errorf("column %q has invalid graph source %q", column.Key, column.Graph.Of)

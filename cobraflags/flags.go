@@ -1,3 +1,4 @@
+// Package cobraflags binds table view and export options to Cobra commands.
 package cobraflags
 
 import (
@@ -7,6 +8,7 @@ import (
 	"github.com/otuschhoff/tblx/export"
 )
 
+// Names, shorthand, and help text for view flags.
 const (
 	SortFlagName         = "sort"
 	SortFlagShorthand    = "S"
@@ -17,6 +19,8 @@ const (
 	OrderColumnFlagUsage = "Move columns to the front in this order: col1[,col2...]; the rest keep their default order"
 )
 
+// AddExportFlags binds supported export flags to options without replacing existing flags.
+// A flag supplied without a path selects automatic naming.
 func AddExportFlags(cmd *cobra.Command, options *export.Options) {
 	for _, format := range export.Formats {
 		name := format.FlagName()
@@ -49,6 +53,7 @@ func exportTarget(options *export.Options, format export.Format) *string {
 	}
 }
 
+// AddViewFlags binds view flags to options without replacing existing flags or shorthands.
 func AddViewFlags(cmd *cobra.Command, options *tblx.ViewOptions) {
 	if cmd.Flags().Lookup(SortFlagName) == nil {
 		shorthand := SortFlagShorthand

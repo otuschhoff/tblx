@@ -9,8 +9,11 @@ import (
 	"github.com/otuschhoff/tblx"
 )
 
+// HTMLTheme replaces the default stylesheet with trusted, unescaped CSS.
 type HTMLTheme struct{ CSS string }
 
+// DefaultHTMLTheme is used when Options.HTMLTheme is nil. Do not modify it
+// concurrently with exports.
 var DefaultHTMLTheme = HTMLTheme{CSS: "body{margin:24px;background:#101317;color:#e6e9ee;font:14px ui-monospace,SFMono-Regular,Consolas,monospace}" + "h1{font-size:18px;margin:0 0 16px;white-space:pre}" + "table{border-collapse:collapse;white-space:pre}" + "th,td{border:1px solid #39414b;padding:5px 8px}" + "th{position:sticky;top:0;background:#212832;color:#eef2f6;text-align:left}" + "tbody tr:nth-child(even){background:#171d24}" + ".numeric{text-align:right}.graph{letter-spacing:0}" + ".ansi-grey{color:#777}.ansi-white{color:#f5f5f5}.ansi-yellow{color:#f0c674}" + ".ansi-red{color:#ef5350}.ansi-green{color:#66bb6a}.ansi-cyan{color:#4dd0e1}" + ".ansi-bold{font-weight:700}.ansi-underline{text-decoration:underline}"}
 
 func htmlTheme(options Options) HTMLTheme {

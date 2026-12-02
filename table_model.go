@@ -5,8 +5,10 @@ import (
 	"time"
 )
 
+// Kind describes a column's data for sorting, alignment, and presentation.
 type Kind string
 
+// Column kinds accepted by the table model. The zero value leaves the kind unspecified.
 const (
 	KindText     Kind = ""
 	KindNumber   Kind = "number"
@@ -18,8 +20,10 @@ const (
 	KindGraph    Kind = "graph"
 )
 
+// Align controls horizontal alignment. Its zero value lets the renderer decide.
 type Align int
 
+// Supported horizontal alignments.
 const (
 	AlignAuto Align = iota
 	AlignLeft
@@ -27,8 +31,10 @@ const (
 	AlignCenter
 )
 
+// Tone is a semantic styling hint. Renderers choose how to display it.
 type Tone string
 
+// Supported tones. ToneDefault leaves styling to the renderer or enclosing row.
 const (
 	ToneDefault  Tone = ""
 	ToneMuted    Tone = "muted"
@@ -39,21 +45,28 @@ const (
 	ToneCritical Tone = "critical"
 )
 
+// GUIColumnHints controls GUI visibility and interaction. Nil options leave client defaults in place.
 type GUIColumnHints struct {
 	HiddenByDefault bool
 	Filterable      *bool
 	Sortable        *bool
 }
+
+// CLIColumnHints overrides terminal header alignment and column width constraints.
 type CLIColumnHints struct {
 	AlignHeader Align
 	WidthMin    int
 	WidthMax    int
 }
+
+// ExportColumnHints customizes presentation in export formats that support it.
 type ExportColumnHints struct {
 	NumberFormat string
 	DataBar      bool
 	Width        float64
 }
+
+// GraphHints describes a graph column's source key, scale, thresholds, and display width.
 type GraphHints struct {
 	Of       string
 	Max      float64
@@ -61,6 +74,9 @@ type GraphHints struct {
 	Critical float64
 	Width    int
 }
+
+// Cell separates the typed Value used for sorting from its optional display Text and styling.
+// A zero Cell displays an empty string.
 type Cell struct {
 	Value     any
 	Text      string
@@ -70,6 +86,7 @@ type Cell struct {
 	Link      string
 }
 
+// TextValue returns nonempty Text when supplied, otherwise a display string for Value.
 func (cell Cell) TextValue() string {
 	if cell.Text != "" {
 		return cell.Text
@@ -88,18 +105,26 @@ func (cell Cell) TextValue() string {
 }
 
 type (
-	Row           []any
+	// Row holds positional cell values. Use SeparatorRow to mark a separator.
+	Row []any
+	// CLITableHints selects presentation for terminal rendering.
 	CLITableHints struct{ Style string }
+	// GUITableHints supplies pagination and issue-column preferences to GUI consumers.
 	GUITableHints struct {
 		PageSize    int
 		IssueColumn string
 	}
 )
 
+// ExportTableHints supplies suggested names for exported files and workbook sheets.
 type ExportTableHints struct {
 	BaseName  string
 	SheetName string
 }
+
+// Table describes renderer-neutral tabular data. The zero value is an empty table.
+// A Table value copy shares its slices and referenced values. Do not mutate them while
+// a renderer, exporter, or callback is reading them.
 type Table struct {
 	Title   string
 	Columns []Column

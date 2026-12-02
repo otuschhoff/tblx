@@ -49,9 +49,6 @@ linters:
     rules:
       - path: _test\.go$
         linters:
-          - cyclop
-            - gocognit
-            - nestif
           - prealloc
 
 issues:

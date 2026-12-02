@@ -1,3 +1,4 @@
+// Package output dispatches tables to terminal or custom sinks and collects tables for export.
 package output
 
 import (
@@ -16,8 +17,10 @@ type Sink interface {
 	Table(tblx.Table, export.Options) error
 }
 
+// StdoutSink uses Out for table text and export announcements. A nil Out selects stdout.
 type StdoutSink struct{ Out io.Writer }
 
+// Table renders the table before exporting. A render error prevents exports from starting.
 func (sink StdoutSink) Table(model tblx.Table, options export.Options) error {
 	writer := sink.Out
 	if writer == nil {
@@ -64,8 +67,10 @@ func currentSink() Sink {
 	return StdoutSink{}
 }
 
+// Print sends a table to the current sink without export options, discarding its error.
 func Print(model tblx.Table) { _ = currentSink().Table(model, export.Options{}) }
 
+// PrintAndExport sends the table and export options to the current sink and returns its error.
 func PrintAndExport(model tblx.Table, options export.Options) error {
 	return currentSink().Table(model, options)
 }
@@ -88,6 +93,7 @@ func (collector *Collector) Print(model tblx.Table) {
 	collector.tables = append(collector.tables, snapshot)
 }
 
+// Export writes all retained tables in print order without clearing the collector.
 func (collector *Collector) Export(options export.Options) error {
 	return export.WriteAll(collector.tables, options)
 }

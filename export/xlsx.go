@@ -9,6 +9,8 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
+// SheetName converts the title's first line to an Excel sheet name, using
+// "Report" if empty. It does not check for collisions with other sheets.
 func SheetName(title string) string {
 	name, _, _ := strings.Cut(title, "\n")
 	name = strings.Map(func(character rune) rune {
@@ -128,6 +130,10 @@ func writeXLSXSheet(file *excelize.File, sheet string, data Data, headerStyle in
 	if err := file.SetPanes(sheet, &excelize.Panes{Freeze: true, YSplit: 1, TopLeftCell: "A2", ActivePane: "bottomLeft"}); err != nil {
 		return fmt.Errorf("freeze XLSX header: %w", err)
 	}
+	return sizeXLSXColumns(file, sheet, data)
+}
+
+func sizeXLSXColumns(file *excelize.File, sheet string, data Data) error {
 	for index, header := range data.Headers {
 		column, _ := excelize.ColumnNumberToName(index + 1)
 		width := float64(len(header)) + 4

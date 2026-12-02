@@ -86,4 +86,4 @@ XLSX exports keep one worksheet per table, in input order. Sheet names use the f
 
 ## Code Quality
 
-Run `golangci-lint run ./...` for the standard checks and `golangci-lint fmt --diff ./...` to preview formatting changes. See the [refactoring guide](docs/refactoring.md) for tool versions, the optional NilAway report, known findings, and the remediation order.
+Run `golangci-lint run ./...` with v2.15.0 for the standard checks and `golangci-lint fmt --diff ./...` to preview formatting changes. CI also runs shuffled race tests on Go 1.26.x, vet and shuffled tests on Go 1.26.0, and `go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./...`. See the [refactoring guide](docs/refactoring.md) for the optional NilAway profile and the final verification and advisory record.

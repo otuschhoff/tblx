@@ -103,29 +103,32 @@ func TestWritePreservesCollidingJSONKeys(t *testing.T) {
 		{name: "JSONL", path: options.JSONL},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			var first []byte
-			for range 2 {
-				if err := WriteQuiet(model, options); err != nil {
-					t.Fatal(err)
-				}
-				encoded, err := os.ReadFile(test.path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if first != nil && !bytes.Equal(encoded, first) {
-					t.Fatalf("unstable output: first %s, then %s", first, encoded)
-				}
-				first = encoded
-				if test.name == "JSONL" {
-					encoded = []byte("[" + string(encoded) + "]")
-				}
-				var got []map[string]string
-				if err := json.Unmarshal(encoded, &got); err != nil || !reflect.DeepEqual(got, want) {
-					t.Fatalf("decoded rows = %v, want %v (err: %v)", got, want, err)
-				}
+			first := writeAndReadExport(t, model, options, test.path)
+			encoded := writeAndReadExport(t, model, options, test.path)
+			if !bytes.Equal(encoded, first) {
+				t.Fatalf("unstable output: first %s, then %s", first, encoded)
+			}
+			if test.name == "JSONL" {
+				encoded = []byte("[" + string(encoded) + "]")
+			}
+			var got []map[string]string
+			if err := json.Unmarshal(encoded, &got); err != nil || !reflect.DeepEqual(got, want) {
+				t.Fatalf("decoded rows = %v, want %v (err: %v)", got, want, err)
 			}
 		})
 	}
+}
+
+func writeAndReadExport(t *testing.T, model tblx.Table, options Options, path string) []byte {
+	t.Helper()
+	if err := WriteQuiet(model, options); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return encoded
 }
 
 func TestWriteAllJSONLReservesTableMetadataKey(t *testing.T) {
@@ -187,6 +190,9 @@ func TestWriteWithAnnouncementsStopsAfterAnnouncementFailure(t *testing.T) {
 }
 
 func TestRequestedAndWriteIgnoreUnsupportedFormats(t *testing.T) {
+	if got := (Options{}).Requested(); got != nil {
+		t.Fatalf("empty export options requested %v, want nil", got)
+	}
 	previous := Formats
 	t.Cleanup(func() { Formats = previous })
 	Formats = []Format{Format("unknown"), JSON, CSV}
@@ -226,9 +232,12 @@ func TestWriteSharedFormats(t *testing.T) {
 			t.Errorf("%s was not replaced: %v", name, err)
 		}
 	}
-	raw, _ := os.ReadFile(options.JSON)
+	raw, err := os.ReadFile(options.JSON)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var objects []map[string]string
-	if err := json.Unmarshal(raw, &objects); err != nil || objects[0]["svm"] != "svm1" {
+	if err := json.Unmarshal(raw, &objects); err != nil || len(objects) == 0 || objects[0]["svm"] != "svm1" {
 		t.Fatalf("JSON = %s, err = %v", raw, err)
 	}
 	workbook := openTestWorkbook(t, options.XLSX)
@@ -341,11 +350,17 @@ func TestWriteUsesNeutralDefaultsAndCustomHTMLTheme(t *testing.T) {
 	if err := WriteQuiet(model, Options{BaseName: "custom report", HTML: customPath, HTMLTheme: &customTheme}); err != nil {
 		t.Fatal(err)
 	}
-	defaultHTML, _ := os.ReadFile(defaultPath)
+	defaultHTML, err := os.ReadFile(defaultPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(string(defaultHTML), "<title>table</title><style>"+DefaultHTMLTheme.CSS+"</style>") {
 		t.Fatal("default HTML title or theme changed")
 	}
-	customHTML, _ := os.ReadFile(customPath)
+	customHTML, err := os.ReadFile(customPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !strings.Contains(string(customHTML), "<title>custom report</title><style>"+customTheme.CSS+"</style>") {
 		t.Fatal("custom HTML title or theme was not applied")
 	}

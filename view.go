@@ -16,6 +16,8 @@ const (
 	orderColumnFlagName = "order-col"
 )
 
+// ViewOptions describes columns to sort, hide, or move to the front by header name.
+// Its zero value leaves the table unchanged.
 type ViewOptions struct {
 	Sort      []string
 	HideCols  []string
@@ -26,6 +28,7 @@ func (view ViewOptions) empty() bool {
 	return len(view.Sort) == 0 && len(view.HideCols) == 0 && len(view.OrderCols) == 0
 }
 
+// NormalizeColumnName strips SGR codes, folds case, and normalizes separators and spaces.
 func NormalizeColumnName(value string) string {
 	value = StripANSI(value)
 	value = strings.NewReplacer("_", " ", "-", " ").Replace(value)
@@ -101,7 +104,11 @@ func parseSortTerm(term string) (name string, descending bool, explicit bool) {
 		return term, false, false
 	}
 }
+
+// ParseSortTerm returns the column name, whether descending was requested, and
+// whether a recognized direction suffix was present.
 func ParseSortTerm(term string) (string, bool, bool) { return parseSortTerm(term) }
+
 func (model Table) resolveSortKeys(terms []string) ([]sortKey, error) {
 	keys := make([]sortKey, 0, len(terms))
 	seen := make(map[int]struct{}, len(terms))
@@ -132,6 +139,8 @@ func (model Table) columnIsNumeric(index int) bool {
 			return true
 		case KindDate, KindStatus, KindGraph:
 			return false
+		case KindText:
+			break
 		}
 	}
 	populated := 0
@@ -150,7 +159,11 @@ func (model Table) columnIsNumeric(index int) bool {
 	}
 	return populated > 0
 }
+
+// ColumnIsNumeric reports whether a column sorts as numeric by default.
+// For unspecified kinds it inspects populated values up to the first separator.
 func (model Table) ColumnIsNumeric(index int) bool { return model.columnIsNumeric(index) }
+
 func (model Table) columnOrder(view ViewOptions) ([]int, error) {
 	hidden := make(map[int]struct{})
 	if len(view.HideCols) > 0 {
@@ -315,6 +328,8 @@ var (
 	cellUnitScale     = map[string]float64{"": 1, "%": 1, "b": 1, "k": 1 << 10, "kb": 1 << 10, "kib": 1 << 10, "m": 1 << 20, "mb": 1 << 20, "mib": 1 << 20, "g": 1 << 30, "gb": 1 << 30, "gib": 1 << 30, "t": 1 << 40, "tb": 1 << 40, "tib": 1 << 40, "p": 1 << 50, "pb": 1 << 50, "pib": 1 << 50, "e": 1 << 60, "eb": 1 << 60, "eib": 1 << 60}
 )
 
+// ParseCellNumber parses display text with optional grouping, percent, or byte-unit notation.
+// A blank or dash returns zero with a true result.
 func ParseCellNumber(value string) (float64, bool) {
 	trimmed := strings.ToLower(strings.TrimSpace(value))
 	if trimmed == "" || trimmed == "-" {
@@ -343,6 +358,7 @@ func parseNormalizedCellNumber(value string) (float64, bool) {
 // value. Other views copy column and row slices, not values referenced by cells
 // or column hints. A projected RowTone callback receives a fresh row in source
 // column order; hidden positions are nil and visible values come from its input.
+// An unknown column name returns an error.
 func (model Table) ApplyView(view ViewOptions) (Table, error) {
 	if view.empty() {
 		return model, nil

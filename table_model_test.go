@@ -36,8 +36,8 @@ func TestCellValueSupportsDisplayExportAndSort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := viewed.Rows[0][0].(tblx.Cell).Text; got != "earlier" {
-		t.Fatalf("typed sort first row = %q", got)
+	if cell, ok := viewed.Rows[0][0].(tblx.Cell); !ok || cell.Text != "earlier" {
+		t.Fatalf("first sorted cell = %T(%v), want a Cell displaying earlier", viewed.Rows[0][0], viewed.Rows[0][0])
 	}
 }
 

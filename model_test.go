@@ -7,15 +7,15 @@ import (
 
 func TestCellValueSupportsDisplayAndSort(t *testing.T) {
 	model := Table{Columns: []Column{{Header: "WHEN", Kind: KindDate}}, Rows: []Row{{Cell{Value: time.Date(2026, 9, 12, 8, 30, 0, 0, time.UTC), Text: "later"}}, {Cell{Value: time.Date(2026, 9, 11, 8, 30, 0, 0, time.UTC), Text: "earlier"}}}}
-	if got := model.Rows[0][0].(Cell).TextValue(); got != "later" {
-		t.Fatalf("display text = %q", got)
+	if cell, ok := model.Rows[0][0].(Cell); !ok || cell.TextValue() != "later" {
+		t.Fatalf("display cell = %T(%v), want a Cell displaying later", model.Rows[0][0], model.Rows[0][0])
 	}
 	viewed, err := model.ApplyView(ViewOptions{Sort: []string{"when:asc"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := viewed.Rows[0][0].(Cell).Text; got != "earlier" {
-		t.Fatalf("typed sort first row = %q", got)
+	if cell, ok := viewed.Rows[0][0].(Cell); !ok || cell.Text != "earlier" {
+		t.Fatalf("first sorted cell = %T(%v), want a Cell displaying earlier", viewed.Rows[0][0], viewed.Rows[0][0])
 	}
 }
 

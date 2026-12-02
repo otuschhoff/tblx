@@ -9,6 +9,7 @@ import (
 	"github.com/otuschhoff/tblx/internal/sgr"
 )
 
+// Data holds the export projection with plain Rows and styled RawRows.
 type Data struct {
 	Title   string
 	Headers []string
@@ -20,6 +21,7 @@ type Data struct {
 
 var keyPattern = regexp.MustCompile(`[^a-z0-9]+`)
 
+// Keys derives unique keys from headers in order, using numbered fallbacks and suffixes.
 func Keys(headers []string) []string { return columnKeys(headers, nil) }
 
 type keyAllocator map[string]int
@@ -74,6 +76,8 @@ func columnKeys(headers []string, columns []tblx.Column, reserved ...string) []s
 	return keys
 }
 
+// DataFor converts visible cells to display strings, skips separators, and appends
+// the footer if present. It allocates new slices but shares referenced column hints.
 func DataFor(model tblx.Table) Data {
 	visible := make([]int, 0, len(model.Columns))
 	columns := make([]tblx.Column, 0, len(model.Columns))

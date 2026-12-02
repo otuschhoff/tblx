@@ -1,3 +1,4 @@
+// Command generate writes or checks the committed GUI schema and TypeScript types.
 package main
 
 import (
@@ -105,9 +106,9 @@ func generate() (map[string][]byte, error) {
 
 func generateSchema() ([]byte, error) {
 	schema, err := jsonschema.For[guimodel.Payload](&jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{
-		reflect.TypeOf(guimodel.Align("")): enumSchema(alignValues),
-		reflect.TypeOf(guimodel.Kind("")):  enumSchema(kindValues),
-		reflect.TypeOf(guimodel.Tone("")):  enumSchema(toneValues),
+		reflect.TypeFor[guimodel.Align](): enumSchema(alignValues),
+		reflect.TypeFor[guimodel.Kind]():  enumSchema(kindValues),
+		reflect.TypeFor[guimodel.Tone]():  enumSchema(toneValues),
 	}})
 	if err != nil {
 		return nil, err

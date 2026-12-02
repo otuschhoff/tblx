@@ -1,3 +1,5 @@
+// Package export writes tables to trusted, caller-selected filesystem paths.
+// Writes can overwrite files and are not atomic.
 package export
 
 import (
@@ -12,8 +14,10 @@ import (
 	"github.com/otuschhoff/tblx"
 )
 
+// Format identifies an export encoding and its corresponding CLI flag.
 type Format string
 
+// Supported export encodings.
 const (
 	CSV   Format = "csv"
 	JSON  Format = "json"
@@ -26,7 +30,10 @@ const (
 // Unsupported entries are ignored. Do not modify Formats during concurrent use.
 var Formats = []Format{CSV, JSON, JSONL, HTML, XLSX}
 
+// FlagName returns the long option name without leading dashes.
 func (format Format) FlagName() string { return "output-" + string(format) }
+
+// Usage returns the CLI description, using generic text for unknown formats.
 func (format Format) Usage() string {
 	switch format {
 	case CSV:
@@ -44,6 +51,9 @@ func (format Format) Usage() string {
 	}
 }
 
+// Options selects export destinations. Blank fields disable their format, so the
+// zero value requests no writes. "auto" derives a filename from BaseName and the time.
+// A non-nil HTMLTheme must contain trusted CSS values.
 type Options struct {
 	BaseName  string
 	CSV       string
@@ -54,22 +64,31 @@ type Options struct {
 	HTMLTheme *HTMLTheme
 }
 
+// Requested returns enabled, supported formats in Formats order, or nil if none are enabled.
 func (options Options) Requested() []Format {
-	var formats []Format
-	for _, request := range requestedExports(options) {
+	requests := requestedExports(options)
+	if len(requests) == 0 {
+		return nil
+	}
+	formats := make([]Format, 0, len(requests))
+	for _, request := range requests {
 		formats = append(formats, request.format)
 	}
 	return formats
 }
 
+// Write exports one table and announces successful writes to stdout.
 func Write(model tblx.Table, options Options) error {
 	return WriteWithAnnouncements(model, options, os.Stdout)
 }
 
+// WriteQuiet exports one table without announcements.
 func WriteQuiet(model tblx.Table, options Options) error {
 	return WriteWithAnnouncements(model, options, nil)
 }
 
+// WriteAll exports tables in input order and announces successful writes to stdout.
+// The first error stops further exports without undoing files already written.
 func WriteAll(models []tblx.Table, options Options) error {
 	return writeTableModels(models, options, os.Stdout)
 }
@@ -81,6 +100,8 @@ func WriteWithAnnouncements(model tblx.Table, options Options, announcements io.
 	return writeTableModels([]tblx.Table{model}, options, announcements)
 }
 
+// ResolvePath returns a trimmed explicit path or a timestamped default for blank or "auto".
+// It does not validate the path or create files.
 func ResolvePath(value, name string, format Format) string {
 	value = strings.TrimSpace(value)
 	if value != "" && value != "auto" {

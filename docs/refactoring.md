@@ -29,7 +29,41 @@ The Go minimum is now 1.26.0, and CI uses the Go 1.26 patch line. Stable Exceliz
 
 **Phase 3 / A1, M1 completed 2026-12-02.** The root and ANSI adapter share a standard-library-only SGR implementation while keeping their public wrappers and independent regex settings. CLI and export share typed-cell ANSI decoration but keep distinct row and layout policies. Export orchestration, data projection, and format writers now live in separate files within `export`; GUI inference and generator rendering are separated by responsibility. Dependency tests still enforce each closure and no longer issue a separate `go list` to identify the current package. Parity and characterization tests cover graph bounds, SGR stripping, nil and ragged rows, and typed display values. Terminal goldens and generated GUI artifacts are unchanged.
 
-**Next: Phase 4 / M2, C1**, formatting, public API documentation, test cleanup, and CI tool pinning.
+**Phase 4 / M2, C1 completed 2026-12-02.** The formatting-only baseline is
+`bdb46d0`. Public godoc covers zero values, ownership, failure behavior, and
+lossy GUI conversion. Tests report type and read failures directly and keep the
+schema, workbook, and export parity checks. CI runs full stock lint, a pinned
+vulnerability scan, shuffled race tests on Go 1.26.x, and vet and shuffled tests
+on exactly Go 1.26.0. The optional profile remains outside required CI.
+
+**Roadmap complete.** The findings below describe the original audit. The
+phase records and final verification describe the remediated state.
+
+### Phase 4 verification
+
+| Check | Local result |
+| --- | --- |
+| Go 1.26.0 and Go 1.26.11 | `go vet ./...` and `go test -count=1 -shuffle=on ./...` passed on both. |
+| Go 1.26.11 race | `go test -race -count=1 -shuffle=on ./...` passed. |
+| golangci-lint v2.15.0 | Both configurations verified with their respective binaries; stock full lint reported zero issues and the formatter reported no diff. |
+| Custom v2.15.0 with pinned NilAway | Only the 18 `gosec` warnings below remain. No other analyzer, including NilAway, reported a result. |
+| govulncheck v1.1.4 | `-show verbose ./...` on Go 1.26.11 reported no vulnerabilities. |
+| Generated files and goldens | `go generate ./guimodel` left the schema and TypeScript byte-identical; terminal fixtures and module files were also unchanged. |
+| CI workflow | actionlint v1.7.7 passed. These are local results; GitHub-hosted CI was not run. |
+
+### Retained optional diagnostics
+
+The optional report intentionally keeps these warnings visible. Revisit the
+rationale if the cited input sources or the public export policy change.
+
+| Rule | Sites | Rationale |
+| --- | --- | --- |
+| `G301` (2) | [CSV output](../export/csv.go#L29), [shared export dispatch](../export/export.go#L183) | The documented compatibility policy creates `0755` directories subject to umask. Callers handling private output select and protect the destination. |
+| `G306` (3) | [HTML](../export/html.go#L56), [JSON](../export/json.go#L44), [JSONL](../export/json.go#L70) | The documented `0644` file defaults are subject to umask; changing the modes would change observed export behavior. |
+| `G304` (1) | [CSV destination](../export/csv.go#L33) | The export API takes trusted caller-selected paths. A multi-table CSV name is derived inside the chosen directory. The API does not enforce a path boundary or protect existing files from overwrite. |
+| `G304` (8) | [CLI golden](../cli/render_test.go#L121), [root golden](../golden_styles_test.go#L21), export test reads [1](../export/export_test.go#L127), [2](../export/export_test.go#L144), [3](../export/export_test.go#L230), [4](../export/export_test.go#L353), [5](../export/export_test.go#L360), and [output test](../output/output_test.go#L180) | Test-only reads of named repository fixtures or files beneath `t.TempDir()`. The paths do not come from user input. |
+| `G304`, `G301`, `G306` (3) | GUI generator [read](../guimodel/internal/generate/main.go#L74), [directory](../guimodel/internal/generate/main.go#L83), [write](../guimodel/internal/generate/main.go#L86) | A fixed artifact map selects two paths in a trusted checkout. Generated source and schema are intended to be readable; directory and file modes are subject to umask. |
+| `G204` (1) | [Dependency test](../internal/deptest/deptest.go#L61) | Tests run `go list -deps -json` directly, without a shell, with package patterns defined in test code and a trusted Go toolchain on `PATH`. |
 
 ## Findings in priority order
 

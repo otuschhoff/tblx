@@ -1,3 +1,4 @@
+// Package cli renders renderer-neutral tables for terminal output.
 package cli
 
 import (
@@ -12,11 +13,14 @@ import (
 	"github.com/otuschhoff/tblx/internal/sgr"
 )
 
+// Options controls terminal style and color. The zero value uses the model's
+// style and disables color.
 type Options struct {
 	Style tblx.Style
 	Color bool
 }
 
+// DefaultTableStyle returns tblx's rounded layout without dividers between data rows.
 func DefaultTableStyle() table.Style {
 	style := table.StyleRounded
 	style.Name = "RoundedContinuous"
@@ -26,6 +30,7 @@ func DefaultTableStyle() table.Style {
 	return style
 }
 
+// TableStyle maps a tblx style to go-pretty, falling back to DefaultTableStyle.
 func TableStyle(style tblx.Style) table.Style {
 	if style == tblx.StyleRounded {
 		return table.StyleRounded
@@ -33,6 +38,7 @@ func TableStyle(style tblx.Style) table.Style {
 	return DefaultTableStyle()
 }
 
+// ColumnLayout translates non-default alignment, visibility, and width hints to go-pretty.
 func ColumnLayout(model tblx.Table) []table.ColumnConfig {
 	var configs []table.ColumnConfig
 	for index, column := range model.Columns {
@@ -55,6 +61,7 @@ func ColumnLayout(model tblx.Table) []table.ColumnConfig {
 	return configs
 }
 
+// Render returns the terminal representation without writing it.
 func Render(model tblx.Table, options Options) string {
 	style := tblx.Style(model.CLI.Style)
 	if options.Style != tblx.StyleDefault {

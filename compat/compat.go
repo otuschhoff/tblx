@@ -1,3 +1,4 @@
+// Package compat adapts go-pretty rows and row styling to the tblx model.
 package compat
 
 import (
@@ -7,6 +8,7 @@ import (
 	"github.com/otuschhoff/tblx"
 )
 
+// FromPrettyRows allocates a new outer slice but shares each row's storage.
 func FromPrettyRows(rows []table.Row) []tblx.Row {
 	result := make([]tblx.Row, len(rows))
 	for index, row := range rows {
@@ -15,6 +17,8 @@ func FromPrettyRows(rows []table.Row) []tblx.Row {
 	return result
 }
 
+// RowPainterAdapter converts a painter to a semantic tone callback. A nil painter
+// returns nil; otherwise the callback passes the row's storage to the painter unchanged.
 func RowPainterAdapter(painter func(table.Row) text.Colors) func(tblx.Row) tblx.Tone {
 	if painter == nil {
 		return nil
@@ -24,6 +28,7 @@ func RowPainterAdapter(painter func(table.Row) text.Colors) func(tblx.Row) tblx.
 	}
 }
 
+// ToneFromColors returns the first supported color's tone, or tblx.ToneDefault.
 func ToneFromColors(colors text.Colors) tblx.Tone {
 	for _, color := range colors {
 		switch color {
@@ -39,6 +44,8 @@ func ToneFromColors(colors text.Colors) tblx.Tone {
 			return tblx.ToneInfo
 		case text.Bold, text.Underline, text.FgHiWhite:
 			return tblx.ToneEmphasis
+		default:
+			continue
 		}
 	}
 	return tblx.ToneDefault

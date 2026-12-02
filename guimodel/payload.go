@@ -11,18 +11,23 @@ import (
 
 //go:generate go run ./internal/generate
 
+// Version is the current wire version produced by PayloadFor.
 const Version = 1
 
+// Align is a resolved horizontal alignment in the wire format.
 type Align string
 
+// Supported wire alignments.
 const (
 	AlignLeft   Align = "left"
 	AlignRight  Align = "right"
 	AlignCenter Align = "center"
 )
 
+// Kind is a column's resolved data kind in the wire format.
 type Kind string
 
+// Supported wire kinds.
 const (
 	KindText     Kind = "text"
 	KindNumber   Kind = "number"
@@ -34,8 +39,10 @@ const (
 	KindGraph    Kind = "graph"
 )
 
+// Tone is a semantic cell style in the wire format.
 type Tone string
 
+// Supported wire tones. ToneDefault requests no semantic style.
 const (
 	ToneDefault  Tone = ""
 	ToneMuted    Tone = "muted"
@@ -46,6 +53,7 @@ const (
 	ToneCritical Tone = "critical"
 )
 
+// Graph describes a graph column's source key, scale, and thresholds.
 type Graph struct {
 	Of       string  `json:"of,omitempty"`
 	Max      float64 `json:"max,omitempty"`
@@ -53,6 +61,7 @@ type Graph struct {
 	Critical float64 `json:"critical,omitempty"`
 }
 
+// Column is the wire description of an included table column.
 type Column struct {
 	Key             string `json:"key"`
 	Header          string `json:"header"`
@@ -62,10 +71,13 @@ type Column struct {
 	Graph           *Graph `json:"graph,omitempty"`
 }
 
+// Stats describes the payload's data rows, excluding the footer and separators.
 type Stats struct {
 	TotalRows int `json:"totalRows"`
 }
 
+// Payload is a versioned GUI projection with optional cell metadata parallel to Rows.
+// Use PayloadFor to produce a v1 payload; the zero value is not a valid wire payload.
 type Payload struct {
 	Version   int        `json:"version"`
 	Title     string     `json:"title"`
@@ -77,6 +89,10 @@ type Payload struct {
 	CellLinks [][]string `json:"cellLinks,omitempty"`
 }
 
+// PayloadFor creates a v1 payload with independent slices and graph metadata.
+// It converts included cells to plain display text, skips hidden columns and separators,
+// and resolves row tones during projection. It does not retain typed values, callbacks,
+// or presentation hints that the wire format cannot represent.
 func PayloadFor(model tblx.Table) Payload {
 	model, rowTones := visibleTable(model)
 	data := export.DataFor(model)
@@ -86,7 +102,16 @@ func PayloadFor(model tblx.Table) Payload {
 	}
 
 	columns := payloadColumns(model, data.Keys)
+	toneRows, linkRows := payloadCellMetadata(model, rowTones)
 
+	var footer []string
+	if len(model.Footer) > 0 && len(data.Rows) > 0 {
+		footer = data.Rows[len(data.Rows)-1]
+	}
+	return Payload{Version: Version, Title: data.Title, Columns: columns, Rows: rows, Footer: footer, Stats: Stats{TotalRows: len(rows)}, CellTones: toneRows, CellLinks: linkRows}
+}
+
+func payloadCellMetadata(model tblx.Table, rowTones []tblx.Tone) ([][]Tone, [][]string) {
 	toneRows := make([][]Tone, len(model.Rows))
 	linkRows := make([][]string, len(model.Rows))
 	hasTones, hasLinks := false, false
@@ -94,7 +119,7 @@ func PayloadFor(model tblx.Table) Payload {
 		toneRows[rowIndex] = make([]Tone, len(model.Columns))
 		linkRows[rowIndex] = make([]string, len(model.Columns))
 		rowTone := payloadTone(rowTones[rowIndex])
-		for columnIndex := range columns {
+		for columnIndex := range model.Columns {
 			tone := rowTone
 			if columnIndex < len(row) {
 				if cell, ok := row[columnIndex].(tblx.Cell); ok {
@@ -116,13 +141,12 @@ func PayloadFor(model tblx.Table) Payload {
 		linkRows = nil
 	}
 
-	var footer []string
-	if len(model.Footer) > 0 && len(data.Rows) > 0 {
-		footer = data.Rows[len(data.Rows)-1]
-	}
-	return Payload{Version: Version, Title: data.Title, Columns: columns, Rows: rows, Footer: footer, Stats: Stats{TotalRows: len(rows)}, CellTones: toneRows, CellLinks: linkRows}
+	return toneRows, linkRows
 }
 
+// Table reconstructs a display-oriented table without validating the payload or its version.
+// The conversion cannot restore typed values, hidden columns, separators, callbacks,
+// or presentation hints omitted by PayloadFor. Retained tones and links become cell metadata.
 func (payload Payload) Table() tblx.Table {
 	columns := make([]tblx.Column, len(payload.Columns))
 	for index, column := range payload.Columns {
@@ -146,6 +170,7 @@ func (payload Payload) Table() tblx.Table {
 	return tblx.Table{Title: payload.Title, Columns: columns, Rows: rows, Footer: footer}
 }
 
+// Table is the function form of [Payload.Table], with the same lossy conversion.
 func Table(payload Payload) tblx.Table { return payload.Table() }
 
 func visibleTable(model tblx.Table) (tblx.Table, []tblx.Tone) {

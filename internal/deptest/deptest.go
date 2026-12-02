@@ -1,3 +1,4 @@
+// Package deptest verifies package import boundaries from tests.
 package deptest
 
 import (
@@ -14,6 +15,7 @@ import (
 	"testing"
 )
 
+// AssertExternalImports checks direct imports in the current package against allowed paths.
 func AssertExternalImports(t *testing.T, allowed ...string) {
 	t.Helper()
 	allow := make(map[string]struct{}, len(allowed))

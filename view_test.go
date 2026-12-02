@@ -27,8 +27,8 @@ func TestApplyViewOrdersHidesAndSorts(t *testing.T) {
 	if want := []string{"RAM USED", "EXEC HOST", "USER"}; !reflect.DeepEqual(headers(result), want) {
 		t.Fatalf("headers = %v, want %v", headers(result), want)
 	}
-	if got := StripANSI(result.Rows[0][1].(string)); got != "sneu02" {
-		t.Fatalf("first host = %q", got)
+	if value, ok := result.Rows[0][1].(string); !ok || StripANSI(value) != "sneu02" {
+		t.Fatalf("first host = %T(%v), want sneu02", result.Rows[0][1], result.Rows[0][1])
 	}
 }
 
