@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/otuschhoff/tblx/internal/cellsyntax"
+	"github.com/otuschhoff/tblx/internal/sgr"
 	"github.com/otuschhoff/tblx/internal/tablecmd"
 )
 
@@ -140,9 +141,14 @@ func (model Table) columnIsNumeric(index int) bool {
 		}
 	}
 	populated := 0
+	plainIntegers := ANSIPattern != nil && ANSIPattern.String() == sgr.Pattern
 	for _, row := range model.Rows {
 		if IsSeparatorRow(row) {
 			break
+		}
+		if plainIntegers && index >= 0 && index < len(row) && cellsyntax.IsBuiltinInteger(row[index]) {
+			populated++
+			continue
 		}
 		cell := strings.TrimSpace(rowCell(row, index))
 		if cellsyntax.IsMissing(cell) {

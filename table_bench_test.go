@@ -50,6 +50,20 @@ func BenchmarkTablePayload(b *testing.B) {
 	}
 }
 
+type benchmarkStringer int
+
+func (value benchmarkStringer) String() string { return strconv.Itoa(int(value)) }
+
+func BenchmarkTablePayloadStringer(b *testing.B) {
+	model := tblx.Table{Columns: tblx.TextColumns("COUNT"), Rows: make([]tblx.Row, 1000)}
+	for index := range model.Rows {
+		model.Rows[index] = tblx.Row{benchmarkStringer(index)}
+	}
+	for b.Loop() {
+		guimodel.PayloadFor(model)
+	}
+}
+
 func BenchmarkTableSort(b *testing.B) {
 	model := benchmarkTable(false)
 	options := tblx.ViewOptions{Sort: []string{"used:asc", "name:desc"}}

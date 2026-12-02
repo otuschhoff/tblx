@@ -61,6 +61,10 @@ A CLI experiment batched adapter row allocations. It saved about 1,000 allocatio
 
 Against `7e3ea23`, color-disabled CLI rendering skips generated style colors when the standard ANSI pattern is active, but still strips ANSI from the completed table. Color-enabled rendering and custom strip patterns retain the original path. Numeric kind inference folds only the unit suffix, preserving legacy Unicode behavior. The 1,000-row fixture used eight interleaved Go 1.26.11 samples per version: plain CLI fell from 1,688.5 to 578.0 KiB/op, from about 74,400 to 24,090 allocs/op, and from 18.62 to 4.28 ms/op. Plain and styled GUI payloads each shed 1,000 allocations and about 7.8 KiB per operation, with no statistically clear timing change in the interleaved run. Export remains unchanged.
 
+Against `5e9151b`, GUI inference classifies built-in integers directly with the default ANSI pattern, avoiding two formatting passes without caching a second copy of the output. Custom formatters, typed cell display overrides, and custom strip patterns retain the original path. In eight interleaved Go 1.26.11 samples on the 1,000-row fixtures, plain GUI went from 3,000 to 1,014 allocs/op and 890 to 558 microseconds/op; styled GUI went from 3,004 to 1,018 allocs/op and 1,054 to 710 microseconds/op. The new custom-formatter fixture had unchanged allocation counts and was about 1.5% slower in this comparison.
+
+Retesting CLI row batching against the color-optimized baseline saved 4.1% of plain CLI allocation objects but increased bytes/op by 0.4% and showed no clear timing improvement. The prototype was dropped. No go-pretty changes were made.
+
 ## Remaining findings
 
 | Phase | Scope and first action | Exit check |

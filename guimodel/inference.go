@@ -5,6 +5,7 @@ import (
 
 	"github.com/otuschhoff/tblx"
 	"github.com/otuschhoff/tblx/internal/cellsyntax"
+	"github.com/otuschhoff/tblx/internal/sgr"
 	"github.com/otuschhoff/tblx/internal/tabledata"
 )
 
@@ -68,8 +69,13 @@ func isUpperStatus(cell string) bool {
 
 func inferNumericKind(rows []tblx.Row, index int) Kind {
 	percentCount, bytesCount, numberCount := 0, 0, 0
+	plainIntegers := tblx.ANSIPattern != nil && tblx.ANSIPattern.String() == sgr.Pattern
 	for _, row := range rows {
 		if index >= len(row) {
+			continue
+		}
+		if plainIntegers && cellsyntax.IsBuiltinInteger(row[index]) {
+			numberCount++
 			continue
 		}
 		cell := strings.TrimSpace(tblx.StripANSI(cellText(row[index])))

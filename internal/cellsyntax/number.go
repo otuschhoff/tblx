@@ -32,6 +32,16 @@ var byteUnits = map[string]float64{
 // IsMissing reports whether normalized display text denotes a missing cell.
 func IsMissing(value string) bool { return value == "" || value == "-" }
 
+// IsBuiltinInteger reports whether default formatting yields decimal digits.
+func IsBuiltinInteger(value any) bool {
+	switch value.(type) {
+	case int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+		return true
+	default:
+		return false
+	}
+}
+
 // HasByteUnitEnding checks a display value for one of the known byte
 // suffixes, without requiring the preceding text to be a number.
 func HasByteUnitEnding(value string) bool {

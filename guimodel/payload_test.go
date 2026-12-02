@@ -5,6 +5,7 @@ import (
 	"math"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -83,6 +84,36 @@ func TestInferencePreservesUnicodeCaseMapping(t *testing.T) {
 	rows := []tblx.Row{{" 1 \u212a "}, {"2 MiB"}, {"3"}}
 	if got := inferNumericKind(rows, 0); got != KindBytes {
 		t.Errorf("inferNumericKind(%q) = %q, want %q", rows, got, KindBytes)
+	}
+}
+
+type namedStatus int
+
+func (namedStatus) String() string { return "warning" }
+
+func TestPayloadIntegerInferencePreservesFormatting(t *testing.T) {
+	model := tblx.Table{
+		Columns: tblx.TextColumns("SIGNED", "UNSIGNED", "CUSTOM", "TYPED"),
+		Rows:    []tblx.Row{{int8(-42), uint64(math.MaxUint64), namedStatus(42), tblx.Cell{Value: 42, Text: "42%"}}},
+	}
+	payload := PayloadFor(model)
+	for index, want := range []Kind{KindNumber, KindNumber, KindStatus, KindPercent} {
+		if got := payload.Columns[index].Kind; got != want {
+			t.Errorf("column %d kind = %q, want %q", index, got, want)
+		}
+	}
+	if want := []string{"-42", "18446744073709551615", "warning", "42%"}; !slices.Equal(payload.Rows[0], want) {
+		t.Errorf("row = %q, want %q", payload.Rows[0], want)
+	}
+}
+
+func TestPayloadIntegerInferenceHonorsCustomStripPattern(t *testing.T) {
+	originalPattern := tblx.ANSIPattern
+	t.Cleanup(func() { tblx.ANSIPattern = originalPattern })
+	tblx.ANSIPattern = regexp.MustCompile(`42`)
+	payload := PayloadFor(tblx.Table{Columns: tblx.TextColumns("COUNT"), Rows: []tblx.Row{{42}}})
+	if payload.Columns[0].Kind != KindText || payload.Rows[0][0] != "" {
+		t.Fatalf("custom strip yielded kind %q and cell %q", payload.Columns[0].Kind, payload.Rows[0][0])
 	}
 }
 
