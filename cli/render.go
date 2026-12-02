@@ -10,6 +10,7 @@ import (
 
 	"github.com/otuschhoff/tblx"
 	"github.com/otuschhoff/tblx/ansi"
+	"github.com/otuschhoff/tblx/internal/sgr"
 	"github.com/otuschhoff/tblx/internal/tabledata"
 )
 
@@ -68,7 +69,11 @@ func Render(model tblx.Table, options Options) string {
 		style = options.Style
 	}
 	writer := table.NewWriter()
-	writer.SetStyle(TableStyle(style))
+	tableStyle := TableStyle(style)
+	if !options.Color && ansi.Pattern != nil && ansi.Pattern.String() == sgr.Pattern {
+		tableStyle.Color = table.ColorOptions{}
+	}
+	writer.SetStyle(tableStyle)
 	if model.Title != "" {
 		writer.SetTitle(model.Title)
 	}

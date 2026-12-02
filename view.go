@@ -348,7 +348,7 @@ func sortRows(rows []Row, keys []sortKey) {
 // ParseCellNumber parses display text with optional grouping, percent, or byte-unit notation.
 // A blank or dash returns zero with a true result.
 func ParseCellNumber(value string) (float64, bool) {
-	trimmed := strings.ToLower(strings.TrimSpace(value))
+	trimmed := strings.TrimSpace(value)
 	if cellsyntax.IsMissing(trimmed) {
 		return 0, true
 	}

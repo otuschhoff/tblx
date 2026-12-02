@@ -39,7 +39,7 @@ func HasByteUnitEnding(value string) bool {
 	return byteUnits[string(unicode.ToLower(last))] != 0
 }
 
-// ParseNumber parses already trimmed, lower-case display text.
+// ParseNumber parses already trimmed display text with case-insensitive units.
 func ParseNumber(value string) (float64, bool) {
 	end := numberEnd(value)
 	if end == 0 {
@@ -48,7 +48,7 @@ func ParseNumber(value string) (float64, bool) {
 	unit := strings.TrimLeft(value[end:], " \t\n\f\r")
 	scale := 1.0
 	if unit != "" && unit != "%" {
-		scale = byteUnits[unit]
+		scale = byteUnitScale(unit)
 		if scale == 0 {
 			return 0, false
 		}
@@ -58,6 +58,27 @@ func ParseNumber(value string) (float64, bool) {
 		return 0, false
 	}
 	return number * scale, true
+}
+
+func byteUnitScale(unit string) float64 {
+	if scale := byteUnits[unit]; scale != 0 {
+		return scale
+	}
+	var lower [len("kib")]byte
+	for index := 0; index < len(unit); index++ {
+		character := unit[index]
+		if character >= utf8.RuneSelf {
+			return byteUnits[strings.ToLower(unit)]
+		}
+		if index == len(lower) {
+			return 0
+		}
+		if character >= 'A' && character <= 'Z' {
+			character += 'a' - 'A'
+		}
+		lower[index] = character
+	}
+	return byteUnits[string(lower[:len(unit)])]
 }
 
 func numberEnd(value string) int {

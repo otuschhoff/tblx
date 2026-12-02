@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/jedib0t/go-pretty/v6/text"
 
 	"github.com/otuschhoff/tblx"
+	"github.com/otuschhoff/tblx/ansi"
 )
 
 func TestRenderCanStripColor(t *testing.T) {
@@ -23,6 +25,41 @@ func TestRenderCanStripColor(t *testing.T) {
 	}
 	if rendered := Render(model, Options{Color: true}); !strings.Contains(rendered, "\033[") {
 		t.Fatalf("color-enabled render lacks ANSI: %q", rendered)
+	}
+}
+
+func TestRenderWithoutColorMatchesStrippedColor(t *testing.T) {
+	model := tblx.Table{
+		Title:   tblx.Bold("Report\nsecond line"),
+		Columns: []tblx.Column{tblx.TextColumn("NAME"), tblx.FixedColumn("WRAPPED", 6)},
+		Rows: []tblx.Row{
+			{"\x1b[34mblue\x1b[0m\x1b[2J", tblx.Cell{Text: "two long lines\nwith ANSI", Bold: true}},
+			tblx.SeparatorRow(),
+			{"ragged"},
+		},
+		Footer: tblx.Row{"TOTAL", tblx.Yellow("sum")},
+	}
+	originalPattern := ansi.Pattern
+	t.Cleanup(func() { ansi.Pattern = originalPattern })
+	for _, test := range []struct {
+		name    string
+		pattern *regexp.Regexp
+	}{
+		{name: "default SGR", pattern: originalPattern},
+		{name: "custom partial SGR", pattern: regexp.MustCompile(`\x1b\[34m`)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ansi.Pattern = test.pattern
+			for _, style := range []tblx.Style{tblx.StyleDefault, tblx.StyleRounded} {
+				for _, tone := range []func(tblx.Row) tblx.Tone{nil, func(tblx.Row) tblx.Tone { return tblx.ToneWarning }} {
+					model.RowTone = tone
+					want := ansi.Strip(Render(model, Options{Style: style, Color: true}))
+					if got := Render(model, Options{Style: style}); got != want {
+						t.Errorf("style %s with row tone %t: got %q, want %q", style, tone != nil, got, want)
+					}
+				}
+			}
+		})
 	}
 }
 

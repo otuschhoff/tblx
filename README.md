@@ -21,7 +21,7 @@ Requires Go 1.26 or later.
 - `Row` is a sequence of ordinary values or `Cell` values. Separator rows are created with `SeparatorRow`.
 - `Cell` separates the typed source `Value` from display `Text`, `Tone`, bold or underline styling, and a GUI link target.
 
-`Kind` controls semantic behavior such as numeric alignment and GUI type selection. Empty kinds retain compatibility inference from formatted cells. `Hidden` removes a column from every renderer and export.
+`Kind` controls semantic behavior such as numeric alignment and GUI type selection. Empty kinds retain compatibility inference from formatted cells. For recurring GUI tables with a known schema, set the appropriate kind (for example, `KindBytes`, `KindPercent`, or `KindStatus`) to skip inference for that column. `Hidden` removes a column from every renderer and export.
 
 ## Column Hints
 

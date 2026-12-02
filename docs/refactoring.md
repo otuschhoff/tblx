@@ -59,6 +59,8 @@ Against `6f1dc8e`, GUI inference no longer allocates whole case-normalized strin
 
 A CLI experiment batched adapter row allocations. It saved about 1,000 allocations per 1,000-row render, less than 1.4% of either CLI fixture, while slightly increasing bytes/op and showing no clear timing improvement. The adapter change was not retained. The benchmarks now cover both styled and color-disabled CLI output. Export was not changed in this pass.
 
+Against `7e3ea23`, color-disabled CLI rendering skips generated style colors when the standard ANSI pattern is active, but still strips ANSI from the completed table. Color-enabled rendering and custom strip patterns retain the original path. Numeric kind inference folds only the unit suffix, preserving legacy Unicode behavior. The 1,000-row fixture used eight interleaved Go 1.26.11 samples per version: plain CLI fell from 1,688.5 to 578.0 KiB/op, from about 74,400 to 24,090 allocs/op, and from 18.62 to 4.28 ms/op. Plain and styled GUI payloads each shed 1,000 allocations and about 7.8 KiB per operation, with no statistically clear timing change in the interleaved run. Export remains unchanged.
+
 ## Remaining findings
 
 | Phase | Scope and first action | Exit check |
