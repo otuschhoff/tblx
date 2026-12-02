@@ -1,0 +1,90 @@
+# Tblx quality review and remediation plan
+
+Reviewed 2026-12-02 at `bf67231` with the lint profiles in this change. Scope: the Go module and tests, its public adapters, CI, and the GUI v1 generator and artifacts. No source fixes or dependency upgrades are included in this review.
+
+## Findings in priority order
+
+| ID | Priority | Evidence and recommendation |
+| --- | --- | --- |
+| S1 | P1 | [Excelize v2.11.0](../go.mod#L9): `govulncheck` reported seven symbol-level advisories. Upgrade to a release verified to cover all seven, confirm its Go floor, rerun the scan and test workbook output. The library writes fresh workbooks; the scan is a remediation signal, not proof that each advisory can be triggered through tblx. |
+| E1 | P1 | [Export key generation](../export/export.go#L75) counts per base, not per emitted key. Headers `A`, `A`, `A_2` can produce duplicate keys; [explicit keys](../export/export.go#L106) can reintroduce collisions. [JSON/JSONL objects](../export/export.go#L345) overwrite values and GUI columns reuse the same keys. Reserve explicit keys, allocate against all emitted keys, and document the deterministic collision policy. |
+| E2 | P1 | [Workbook names](../export/export.go#L469) are byte-truncated, which can split UTF-8. [Uniqueness tracking](../export/export.go#L484) tracks input names rather than final names, so `Data`, `Data`, `Data 2` can collide; include case variants and truncation in the policy. Verify that every original table is present in the saved workbook. |
+| V1 | P1 | [View comparator](../view.go#L238) compares numerically only when both values parse; otherwise it compares text. This can yield `2 < 10 < 1a < 2`, violating the sort contract. Define a total order for numeric, text, and missing values; retain stable ties, multi-key order, and the separator boundary. |
+| O1 | P1 | [CLI RenderTo](../cli/render.go#L99) drops writer errors, so [StdoutSink.Table](../output/output.go#L19) may return success on a broken writer. [Export announcements](../export/export.go#L252) bypass the injected writer. Introduce a checked path without breaking `RenderTo`, and route diagnostics explicitly or use quiet export at the sink with a documented announcement policy. |
+| G1 | P2 | [GUI projection](../guimodel/payload.go#L80) can emit raw string-backed kind/tone values outside the v1 schema enums; a graph source can also become dangling after hiding/reordering, or default to a preceding graph. [GUI schema](../guimodel/schema/payload.v1.schema.json) cannot check cross-column references. Define supported fallbacks or a checked conversion, and validate produced payloads against schema and reference invariants. Also test whether inferred numeric kind should drive automatic alignment. |
+| O2 | P2 | [Default sink restoration](../output/output.go#L33) is idempotent and lock-protected, but restoring overlapping registrations out of order can clobber the active sink or revive a stale one. Specify LIFO-only versus order-independent restoration, then enforce or test the chosen contract. Document that sink implementations must synchronize their own state if called concurrently. |
+| E3 | P2 | [Export formats](../export/export.go#L28) expose a mutable slice. [Requested](../export/export.go#L199) dereferences `target` without checking its unsupported-format return, so changing that slice can panic; it also drives [export flag registration](../cobraflags/flags.go#L19). Use a private canonical registry or handle unsupported entries everywhere. Keep the existing exported symbol unless an API change is approved. |
+| E4 | P2 | [File writers](../export/export.go#L258) accept paths, overwrite files, can leave partial output on failure, and use umask-dependent permissions; XLSX cleanup errors are lost. [CSV](../export/export.go#L292) emits text unmodified for spreadsheet readers; [HTML](../export/export.go#L400) escapes cell text but embeds caller-supplied CSS directly. Document trusted path/CSS boundaries, make spreadsheet-safe CSV an explicit opt-in if needed, and agree on overwrite, privacy, and per-file atomicity before changing defaults. Do not promise transactionality across formats. |
+| V2 | P2 | [View projection](../view.go#L203) rebuilds rows and reconstructs input for `RowTone`; hidden source cells are unavailable in the reconstructed row. [Collector](../output/output.go#L63) retains shallow table values, so later caller mutations can alter exports. Define borrowing/snapshot and callback semantics before adding copies; test nested slices and retained row values. |
+| A1 | P2 | [Root color code](../color.go#L26) and [ANSI adapter](../ansi/ansi.go#L26) duplicate SGR parsing, graphs, and HTML conversion. [CLI](../cli/render.go#L56), [exports](../export/export.go#L92), and [GUI](../guimodel/payload.go#L166) also resolve cell/column presentation separately. Characterize observable differences first, share only renderer-independent behavior, and keep the core free of external rendering dependencies. `Color: false` strips the supported SGR subset, not arbitrary terminal control sequences; document that distinction. |
+| T1 | P2 | [Generator](../guimodel/internal/generate/main.go#L89) assumes the schema has a non-nil `version` property. A struct/tag change can turn generation into a panic. [Generated-artifact tests](../guimodel/generate_test.go#L10) check the existing contract; add a descriptive failure for a missing property and exercise payload/schema agreement. Consider reducing repeated enum definitions only after v1 parity is pinned. |
+| M1 | P3 | [Export implementation](../export/export.go), [kind inference](../guimodel/payload.go#L273), and [dependency helper](../internal/deptest/deptest.go#L16) combine multiple responsibilities. Split by existing responsibilities within their packages once behavior is pinned. Remove the unused `Data` argument to `cell`; simplify the test dependency helper and avoid repeated `go list` work where it is redundant. Keep dependency-closure checks rather than duplicating their allowlists in `depguard`. |
+| M2 | P3 | Public package comments and API contracts are sparse; [README](../README.md) already documents intended ownership. Add godoc for zero values, errors, mutation/ownership, lossy GUI conversion, and the [view forwarding API](../view/view.go). Avoid API removals just to eliminate duplication. Convert unchecked assertions to explicit test failures and prioritize behavioral coverage over global percentages. |
+| C1 | P3 | [CI](../.github/workflows/ci.yml#L15) tests Go 1.25 but uses `latest` for lint and scanning. Pin compatible analyzer versions and keep the optional report out of the required checks. Stock lint and the dependency scan are currently red against this baseline; do not make those results silently pass by dropping rules or advisories. |
+
+## Tooling baseline
+
+| Check | Result |
+| --- | --- |
+| `golangci-lint config verify -c` for both profiles | Passed with v2.15.0. |
+| `golangci-lint run ./...` | 35 diagnostics: 3 `errcheck`, 1 `errorlint`, 1 `forbidigo`, 14 `gci`, 16 `gofumpt`. Formatter diff touches 21 files; `gofmt -l .` is clean. |
+| Custom lint with NilAway | Built successfully. 177 diagnostics: 5 `cyclop`, 2 `exhaustive`, 7 `forcetypeassert`, 5 `gocognit`, 1 `gocritic`, 14 `gosec`, 11 `modernize`, 3 `nilaway`, 128 `revive`, 1 `unparam`. Other enabled rules reported none. |
+| `go vet ./...`; `go test -count=1 -shuffle=on -race -cover ./...` | Passed on Go 1.27.1. Statement coverage: root 54.4%, ANSI 0%, CLI 76.7%, Cobra 90.9%, compat 94.1%, export 79.6%, GUI 94.3%, output 92%, view adapter 25%; generator and dependency helper have no direct tests. |
+| `GOTOOLCHAIN=go1.25.0 go test ./...`; `go mod tidy -diff` | Passed at the declared Go floor; no module tidy diff on Go 1.26.11. |
+| `govulncheck -show verbose ./...` | DB updated 2026-11-24. 7 symbol-level results, 12 additional package-level notices, 11 additional module-level notices. See IDs below. |
+
+### Analyzer triage
+
+- **Stock diagnostics:** check the terminal write (O1), production and test workbook `Close` errors ([production](../export/export.go#L502), [test](../export/export_test.go#L78)), and use `errors.As` in [dependency test diagnostics](../internal/deptest/deptest.go#L65). Fix implicit stdout under O1. Apply formatter changes in one isolated pass.
+- **NilAway:** `target` in `requested` is E3; `written[0]` in [CSV](../export/export.go#L333) is guarded by the current multi-table control flow, so make that invariant local rather than label it a confirmed panic. The generator property lookup is T1.
+- **Gosec:** six production export findings cover directory/file modes and user-selected paths (E4). Four fixture/temp-file reads and three generator path/mode findings are intentional under the current usage model; verify their scope before deciding on precise suppression. The remaining G204 reports the test helper invoking a fixed `go` command with package arguments (M1); retain the no-shell invocation and test-controlled arguments.
+- **Complexity and maintainability:** `cyclop` and `gocognit` identify the duplicated ANSI style handlers, GUI projection/kind inference, and dependency helper. Follow A1/T1/M1 rather than extracting arbitrary functions to hit thresholds. `gocritic` suggests a switch for the suffix classification chain in [kind inference](../guimodel/payload.go#L323); preserve branch precedence if adopting it. `unparam` flags `cell` as noted in M1.
+- **Type and enum checks:** the seven unchecked assertion diagnostics are in tests and include nested assertions; use comma-ok checks that print actual types. `exhaustive` flags the compatibility color mapping and a core kind switch. Make intentional fallbacks explicit where useful; do not turn every upstream color into a core tone or reject forward-compatible values just to satisfy lint.
+- **Modernization and docs:** eight `min`/`max` suggestions in duplicate graph code and three `reflect.TypeFor` suggestions in the generator. Check public behavior for non-finite graph inputs before changing clamps. `revive` is primarily public/package documentation; batch by package. Performance hints, if reported later, need measurements before optimization.
+
+### Dependency advisories
+
+- Symbol-level, all in Excelize: `GO-2026-6688`, `GO-2026-6684`, `GO-2026-6680`, `GO-2026-6678`, `GO-2026-6677`, `GO-2026-6676`, `GO-2026-6674`. The scanner lists distinct fixed pseudo-versions; verify a single candidate against the entire set instead of selecting the first suggestion.
+- Additional package-level: `GO-2026-6866`, `GO-2026-6860`, `GO-2026-6695`, `GO-2026-6689`, `GO-2026-6687`, `GO-2026-6685`, `GO-2026-6682`, `GO-2026-6681`, `GO-2026-6679`, `GO-2026-6675`, `GO-2026-6452`, `GO-2026-5970`.
+- Additional module-level: `GO-2026-6629`, `GO-2026-6617`, `GO-2026-6612`, `GO-2026-6611`, `GO-2026-6610`, `GO-2026-6603`, `GO-2026-6355`, `GO-2026-6354`, `GO-2026-6303`, `GO-2026-5932`, `GO-2026-5026`. Package/module notices are not confirmed callable; track fixes or document applicability after the rescan.
+
+## Reproduce the review
+
+Use the stock [v2 configuration](../.golangci.yml) for fast correctness and formatting checks, and the [audit profile](../.golangci-report.yml) for design/security/nil-flow diagnostics. The [custom build](../.custom-gcl.yml) pins both the base version and NilAway plugin. Do not run the audit profile with the stock binary: stock does not register NilAway.
+
+The installed stock tool was built with Go 1.26.11. It and the installed `govulncheck` failed to load packages when invoked with local Go 1.27.1; select a matching or otherwise compatible Go toolchain for analysis. This does not change the module floor or imply the application fails under Go 1.27.1.
+
+```sh
+golangci-lint config verify -c .golangci.yml
+golangci-lint config verify -c .golangci-report.yml
+GOTOOLCHAIN=go1.26.11 golangci-lint run ./...
+golangci-lint fmt --diff ./...
+audit_dir=$(mktemp -d)
+GOTOOLCHAIN=go1.26.11 golangci-lint custom --destination "$audit_dir"
+GOTOOLCHAIN=go1.26.11 "$audit_dir/golangci-lint-report" run -c .golangci-report.yml ./...
+GOTOOLCHAIN=go1.26.11 govulncheck -show verbose ./...
+go vet ./...
+go test -count=1 -shuffle=on -race -cover ./...
+GOTOOLCHAIN=go1.25.0 go test ./...
+go mod tidy -diff
+```
+
+For line-by-line inventories, append `--output.text.path= --output.json.path=/tmp/tblx-lint.json` to the stock `run` command and use a different JSON path for the audit run. A findings exit is expected until the relevant phase is complete. Do not run `--fix` or `fmt` as part of evidence collection.
+
+## Execution phases for an LLM
+
+Start each task from a known baseline. Work on one task ID at a time and specify intended files before editing. Add a focused regression or characterization test first; record whether it fails for the expected reason. Separate behavior fixes, API decisions, dependency changes, formatting, and code moves. At handoff report the task ID, touched files, commands/results, and any remaining baseline findings. Stop for maintainer approval before changing public signatures or observable defaults, or changing the v1 schema or supported Go floor. Do not regenerate golden files to hide a regression.
+
+| Phase / task | Scope and first action | Exit check |
+| --- | --- | --- |
+| 0 / S1 | Start with `go.mod`, `go.sum`, and XLSX tests. Compare candidate patched versions, add workbook round-trip assertions as needed, and choose a version covering all symbol-level advisories. If only a prerelease works or the Go floor would rise, present the tradeoff before updating. | `go test ./export`; Go 1.25 full suite; `go mod tidy -diff`; repeat the verbose scanner and account for every previous symbol-level ID. |
+| 1a / E1 | In `export` and then `guimodel`, first test same/suffixed headers, explicit/generated collisions, and JSON/JSONL value retention. Decide precedence and suffix rules before editing `Keys` and `DataFor`; reuse the mapping for GUI references. | `go test ./export ./guimodel`; repeat serialization twice to prove key stability. |
+| 1b / E2 | Stay in XLSX naming and tests. Test repeated titles, pre-suffixed names, case variants, and long Unicode titles. Reopen the generated workbook and assert the name and contents of every sheet. | `go test ./export`; workbook round trip passes without silent sheet reuse. |
+| 1c / V1 | Stay in view sorting. Add the mixed comparison triple, transitivity/property tests, unit-bearing values, missing cells, and multi-key ties. Classify keys independently of their comparison partner. | `go test . ./view`; numeric-only, text-only, and separator behavior remain stable. |
+| 1d / O1, E3 | Separate patches. First use a deliberately failing `io.Writer` to pin error handling and an injected output buffer to pin destination. Then test the unsupported-format path without parallel mutation of the global registry. Preserve existing compatibility entry points. | `go test ./cli ./output ./export ./cobraflags`; corresponding `errcheck`/`forbidigo`/NilAway findings disappear. |
+| 2a / G1, T1 | In `guimodel`, add table-driven schema checks for zero rows/columns, unknown enums, hidden/reordered graph sources, row tone and link matrices, and explicit versus inferred alignment. Add a generator guard in a separate patch. Agree on v1 fallbacks before implementation. | `go test ./guimodel/...`; run generation and verify both tracked artifacts are unchanged unless a contract change was explicitly approved. |
+| 2b / O2, V2, E4 | Three independent contract tasks. Start with nested/out-of-order sink registration, then retained-row ownership/callback cases, then filesystem, writer/close, and trusted input policies. Decide contracts before changing defaults. Use temp directories and injected writers in tests. | `go test -race . ./view ./output ./export`; confirm unchanged CSV/HTML/XLSX behavior for existing default options and document any approved changes. |
+| 3 / A1, M1 | Characterize ANSI parity, formatting of nil/ragged/typed cells, and graph bounds. Consolidate pure implementation behind existing public wrappers only where parity is demonstrated. Then extract export orchestration from format-specific code inside `export`, and simplify generator/dependency-test helpers separately. | `go test ./...`; golden output and dependency closures unchanged; use a focused benchmark only if a hot path or allocation strategy changes. |
+| 4 / M2, C1 | Separate formatting-only (`golangci-lint fmt ./...`), test/error cleanup, public docs, and CI pinning. Recheck advisory diagnostics after earlier fixes; leave evidence for justified exceptions. If earlier adoption is needed, use explicit diff-only lint in CI temporarily, with a removal condition when the stock profile reaches zero. Keep security scan visible. | Stock lint zero; optional profile has no unexplained remaining warnings; Go 1.25 and normal CI toolchain pass vet/tests; race, generator and scan results recorded. |
+
+For any phase that touches the GUI contract, run `go generate ./guimodel` followed by `git diff --exit-code -- guimodel/schema/payload.v1.schema.json guimodel/ts/types.ts` separately. For any phase that changes production behavior, run focused tests first, then `go vet ./...`, `go test -count=1 -shuffle=on ./...`, and `git diff --check`. Compare lint with the baseline until the full gate is green; don't conflate an existing warning with a new regression.

@@ -1,0 +1,8 @@
+# Build with golangci-lint custom; keep the version aligned with the stock tool.
+# The custom binary is only needed for .golangci-report.yml.
+version: v2.15.0
+name: golangci-lint-report
+plugins:
+  - module: go.uber.org/nilaway
+    import: go.uber.org/nilaway/cmd/gclplugin
+    version: v0.0.0-20261112030514-ccd005690d1e

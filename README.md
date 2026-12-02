@@ -43,3 +43,7 @@ columns := []tblx.Column{
 New styled cells should use `Cell{Tone: ...}` instead of embedding ANSI escape sequences. The CLI maps tones to the existing colors, exports use clean display text, and the GUI projection carries explicit cell tones. ANSI-bearing strings remain supported so callers can migrate incrementally.
 
 The root API accepts native `Table` and `Row` values. Callers still using go-pretty can migrate rows with `compat.FromPrettyRows` and row painters with `compat.RowPainterAdapter`. The adapter maps go-pretty colors to the native `Tone` set.
+
+## Code Quality
+
+Run `golangci-lint run ./...` for the standard checks and `golangci-lint fmt --diff ./...` to preview formatting changes. See the [refactoring guide](docs/refactoring.md) for tool versions, the optional NilAway report, known findings, and the remediation order.
