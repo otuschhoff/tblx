@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/otuschhoff/tblx/internal/tabledata"
 )
 
 func exportLabel(data Data, index int) string {
-	if label := strings.TrimSpace(strings.SplitN(data.Title, "\n", 2)[0]); label != "" {
+	if label := strings.TrimSpace(firstTitleLine(data.Title)); label != "" {
 		return label
 	}
 	return fmt.Sprintf("table %d", index+1)
@@ -41,7 +43,7 @@ func writeJSON(path string, tables []Data) error {
 	if err != nil {
 		return fmt.Errorf("marshal JSON export: %w", err)
 	}
-	if err := os.WriteFile(path, append(encoded, '\n'), 0o644); err != nil {
+	if err := os.WriteFile(path, append(encoded, '\n'), exportFileMode); err != nil {
 		return fmt.Errorf("write JSON export %q: %w", path, err)
 	}
 	return nil
@@ -53,7 +55,7 @@ func writeJSONL(path string, tables []Data) error {
 	for index, data := range tables {
 		label := exportLabel(data, index)
 		if len(tables) > 1 {
-			data.Keys = columnKeys(data.Headers, data.Columns, tableKey)
+			data.Keys = tabledata.Keys(data.Headers, data.Columns, tableKey)
 		}
 		for _, object := range objects(data) {
 			if len(tables) > 1 {
@@ -67,7 +69,7 @@ func writeJSONL(path string, tables []Data) error {
 			document.WriteByte('\n')
 		}
 	}
-	if err := os.WriteFile(path, []byte(document.String()), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(document.String()), exportFileMode); err != nil {
 		return fmt.Errorf("write JSONL export %q: %w", path, err)
 	}
 	return nil

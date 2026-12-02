@@ -7,6 +7,10 @@ import (
 	"testing"
 )
 
+func compareCells(left, right string) int {
+	return compareSortCells(classifySortCell(left), classifySortCell(right))
+}
+
 func sharedViewTable() Table {
 	return Table{Columns: []Column{TextColumn(Bold("EXEC HOST")), TextColumn("USER"), RightColumn("RAM USED"), FixedColumn("GRAPH", 6)}, Rows: []Row{{Grey("sneu03"), "carol", "1.5 TB", "..."}, {"sneu01", "alice", "900 GB", "..."}, {"sneu02", "bob", "2 GB", "..."}}}
 }

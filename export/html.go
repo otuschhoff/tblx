@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/otuschhoff/tblx"
+	"github.com/otuschhoff/tblx/internal/tabledata"
 )
 
 // HTMLTheme replaces the default stylesheet with trusted, unescaped CSS.
@@ -26,7 +27,7 @@ func htmlTheme(options Options) HTMLTheme {
 func writeHTML(path string, tables []Data, baseName string, theme HTMLTheme) error {
 	title := strings.TrimSpace(baseName)
 	if title == "" {
-		title = "table"
+		title = defaultExportName
 	}
 	if len(tables) > 0 && strings.TrimSpace(tables[0].Title) != "" {
 		title = tables[0].Title
@@ -53,7 +54,7 @@ func writeHTML(path string, tables []Data, baseName string, theme HTMLTheme) err
 		document.WriteString("</tbody></table>\n")
 	}
 	document.WriteString("</body></html>\n")
-	if err := os.WriteFile(path, []byte(document.String()), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(document.String()), exportFileMode); err != nil {
 		return fmt.Errorf("write HTML export %q: %w", path, err)
 	}
 	return nil
@@ -67,20 +68,8 @@ func htmlCellClass(data Data, index int) string {
 	if column.CLI.WidthMin > 0 && column.CLI.WidthMin == column.CLI.WidthMax {
 		return " class=\"graph\""
 	}
-	if effectiveAlign(column) == tblx.AlignRight {
+	if tabledata.EffectiveAlign(column) == tblx.AlignRight {
 		return " class=\"numeric\""
 	}
 	return ""
-}
-
-func effectiveAlign(column tblx.Column) tblx.Align {
-	if column.Align != tblx.AlignAuto {
-		return column.Align
-	}
-	switch column.Kind {
-	case tblx.KindNumber, tblx.KindBytes, tblx.KindPercent, tblx.KindDuration:
-		return tblx.AlignRight
-	default:
-		return tblx.AlignLeft
-	}
 }

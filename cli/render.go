@@ -10,7 +10,7 @@ import (
 
 	"github.com/otuschhoff/tblx"
 	"github.com/otuschhoff/tblx/ansi"
-	"github.com/otuschhoff/tblx/internal/sgr"
+	"github.com/otuschhoff/tblx/internal/tabledata"
 )
 
 // Options controls terminal style and color. The zero value uses the model's
@@ -44,7 +44,7 @@ func ColumnLayout(model tblx.Table) []table.ColumnConfig {
 	for index, column := range model.Columns {
 		align := column.Align
 		if align == tblx.AlignAuto && column.Kind != tblx.KindText {
-			align = effectiveAlign(column)
+			align = tabledata.EffectiveAlign(column)
 		}
 		if align == tblx.AlignAuto && column.CLI.AlignHeader == tblx.AlignAuto && column.CLI.WidthMin == 0 && column.CLI.WidthMax == 0 && !column.Hidden {
 			continue
@@ -73,11 +73,7 @@ func Render(model tblx.Table, options Options) string {
 		writer.SetTitle(model.Title)
 	}
 	if len(model.Columns) > 0 {
-		header := make(table.Row, len(model.Columns))
-		for index, column := range model.Columns {
-			header[index] = column.Header
-		}
-		writer.AppendHeader(header)
+		writer.AppendHeader(table.Row(tblx.HeaderRow(model.Columns)))
 	}
 	for _, row := range model.Rows {
 		if tblx.IsSeparatorRow(row) {
@@ -140,18 +136,6 @@ func prettyAlign(align tblx.Align) text.Align {
 	}
 }
 
-func effectiveAlign(column tblx.Column) tblx.Align {
-	if column.Align != tblx.AlignAuto {
-		return column.Align
-	}
-	switch column.Kind {
-	case tblx.KindNumber, tblx.KindBytes, tblx.KindPercent, tblx.KindDuration:
-		return tblx.AlignRight
-	default:
-		return tblx.AlignLeft
-	}
-}
-
 func displayRow(row tblx.Row) table.Row {
 	if row == nil {
 		return nil
@@ -168,7 +152,7 @@ func displayCell(value any) any {
 	if !ok {
 		return value
 	}
-	return sgr.Decorate(cell.TextValue(), string(cell.Tone), cell.Bold, cell.Underline)
+	return tabledata.StyledCell(cell, cell.TextValue())
 }
 
 func toneColors(tone tblx.Tone) text.Colors {

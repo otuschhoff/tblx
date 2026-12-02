@@ -8,14 +8,23 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/otuschhoff/tblx"
+	"github.com/otuschhoff/tblx/internal/tablecmd"
 )
 
 // Format identifies an export encoding and its corresponding CLI flag.
 type Format string
+
+const (
+	defaultExportName     = "table"
+	exportTimestampLayout = "2006-01-02 15-04-05"
+	exportDirMode         = 0o755
+	exportFileMode        = 0o644
+)
 
 // Supported export encodings.
 const (
@@ -104,14 +113,14 @@ func WriteWithAnnouncements(model tblx.Table, options Options, announcements io.
 // It does not validate the path or create files.
 func ResolvePath(value, name string, format Format) string {
 	value = strings.TrimSpace(value)
-	if value != "" && value != "auto" {
+	if value != "" && value != tablecmd.AutomaticPath {
 		return value
 	}
 	base := strings.TrimSpace(name)
 	if base == "" {
-		base = "table"
+		base = defaultExportName
 	}
-	return fmt.Sprintf("%s %s.%s", base, time.Now().Format("2006-01-02 15-04-05"), format)
+	return fmt.Sprintf("%s %s.%s", base, time.Now().Format(exportTimestampLayout), format)
 }
 
 type exportRequest struct {
@@ -152,9 +161,10 @@ func writeTableModels(models []tblx.Table, options Options, announcements io.Wri
 		return nil
 	}
 	tables := make([]Data, 0, len(models))
+	styled := slices.ContainsFunc(requests, func(request exportRequest) bool { return request.format == HTML })
 	rows := 0
 	for _, model := range models {
-		data := DataFor(model)
+		data := dataFor(model, styled)
 		tables = append(tables, data)
 		rows += len(data.Rows)
 	}
@@ -180,7 +190,7 @@ func writeTableModels(models []tblx.Table, options Options, announcements io.Wri
 
 func writeExport(path string, format Format, tables []Data, options Options) ([]string, error) {
 	if directory := filepath.Dir(path); directory != "" && directory != "." {
-		if err := os.MkdirAll(directory, 0o755); err != nil {
+		if err := os.MkdirAll(directory, exportDirMode); err != nil {
 			return nil, fmt.Errorf("create export dir for %s: %w", path, err)
 		}
 	}

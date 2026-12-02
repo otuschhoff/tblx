@@ -1,0 +1,67 @@
+package tblx_test
+
+import (
+	"strconv"
+	"testing"
+
+	"github.com/otuschhoff/tblx"
+	"github.com/otuschhoff/tblx/cli"
+	"github.com/otuschhoff/tblx/export"
+	"github.com/otuschhoff/tblx/guimodel"
+)
+
+func benchmarkTable(styled bool) tblx.Table {
+	const rowCount = 1000
+	model := tblx.Table{
+		Columns: tblx.TextColumns("NAME", "USED", "COUNT", "STATE"),
+		Rows:    make([]tblx.Row, rowCount),
+	}
+	for index := range model.Rows {
+		count := (rowCount - index) ^ index/2
+		var status any = "ready"
+		if styled {
+			status = tblx.Cell{Text: "ready", Tone: tblx.ToneSuccess, Link: "object://row"}
+		}
+		model.Rows[index] = tblx.Row{"row " + strconv.Itoa(index), strconv.Itoa(count) + " GB", count, status}
+	}
+	return model
+}
+
+func BenchmarkTableData(b *testing.B) {
+	model := benchmarkTable(true)
+	for b.Loop() {
+		export.DataFor(model)
+	}
+}
+
+func BenchmarkTablePayload(b *testing.B) {
+	for _, variant := range []struct {
+		name   string
+		styled bool
+	}{{name: "plain"}, {name: "styled", styled: true}} {
+		b.Run(variant.name, func(b *testing.B) {
+			model := benchmarkTable(variant.styled)
+			for b.Loop() {
+				guimodel.PayloadFor(model)
+			}
+		})
+	}
+}
+
+func BenchmarkTableSort(b *testing.B) {
+	model := benchmarkTable(false)
+	options := tblx.ViewOptions{Sort: []string{"used:asc", "name:desc"}}
+	for b.Loop() {
+		if _, err := model.ApplyView(options); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkTableRender(b *testing.B) {
+	model := benchmarkTable(true)
+	options := cli.Options{Color: true}
+	for b.Loop() {
+		cli.Render(model, options)
+	}
+}

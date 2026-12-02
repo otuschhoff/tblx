@@ -59,6 +59,10 @@ func TestDataForUsesCellDisplayText(t *testing.T) {
 	if got := data.RawRows; !reflect.DeepEqual(got, [][]string{{tblx.Yellow("forty-two"), ""}, {"<nil>", ""}, {"", ""}}) {
 		t.Fatalf("raw rows = %#v", got)
 	}
+	plain := dataFor(model, false)
+	if plain.RawRows != nil || !reflect.DeepEqual(plain.Rows, data.Rows) {
+		t.Fatalf("plain-only data = %#v", plain)
+	}
 }
 
 func TestKeysAvoidsSuffixAndFallbackCollisions(t *testing.T) {

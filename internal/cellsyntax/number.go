@@ -1,0 +1,84 @@
+// Package cellsyntax defines the display syntax used for numeric table cells.
+package cellsyntax
+
+import (
+	"strconv"
+	"strings"
+)
+
+const binaryUnitBits = 10
+
+const (
+	kibi = 1 << (binaryUnitBits * (iota + 1))
+	mebi
+	gibi
+	tebi
+	pebi
+	exbi
+)
+
+var byteUnits = map[string]float64{
+	"b": 1,
+	"k": kibi, "kb": kibi, "kib": kibi,
+	"m": mebi, "mb": mebi, "mib": mebi,
+	"g": gibi, "gb": gibi, "gib": gibi,
+	"t": tebi, "tb": tebi, "tib": tebi,
+	"p": pebi, "pb": pebi, "pib": pebi,
+	"e": exbi, "eb": exbi, "eib": exbi,
+}
+
+// IsMissing reports whether normalized display text denotes a missing cell.
+func IsMissing(value string) bool { return value == "" || value == "-" }
+
+// HasByteUnitEnding checks a normalized display value for one of the known byte
+// suffixes, without requiring the preceding text to be a number.
+func HasByteUnitEnding(value string) bool {
+	return value != "" && byteUnits[value[len(value)-1:]] != 0
+}
+
+// ParseNumber parses already trimmed, lower-case display text.
+func ParseNumber(value string) (float64, bool) {
+	end := numberEnd(value)
+	if end == 0 {
+		return 0, false
+	}
+	unit := strings.TrimLeft(value[end:], " \t\n\f\r")
+	scale := 1.0
+	if unit != "" && unit != "%" {
+		scale = byteUnits[unit]
+		if scale == 0 {
+			return 0, false
+		}
+	}
+	number, err := strconv.ParseFloat(strings.ReplaceAll(value[:end], ",", ""), 64)
+	if err != nil {
+		return 0, false
+	}
+	return number * scale, true
+}
+
+func numberEnd(value string) int {
+	end := 0
+	if len(value) > 0 && (value[0] == '+' || value[0] == '-') {
+		end++
+	}
+	if end >= len(value) || !isDigit(value[end]) {
+		return 0
+	}
+	for end < len(value) && (isDigit(value[end]) || value[end] == ',') {
+		end++
+	}
+	if end < len(value) && value[end] == '.' {
+		end++
+		firstDecimal := end
+		for end < len(value) && isDigit(value[end]) {
+			end++
+		}
+		if end == firstDecimal {
+			return 0
+		}
+	}
+	return end
+}
+
+func isDigit(character byte) bool { return character >= '0' && character <= '9' }

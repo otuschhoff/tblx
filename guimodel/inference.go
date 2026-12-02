@@ -1,10 +1,11 @@
 package guimodel
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/otuschhoff/tblx"
+	"github.com/otuschhoff/tblx/internal/cellsyntax"
+	"github.com/otuschhoff/tblx/internal/tabledata"
 )
 
 func inferKind(model tblx.Table, index int, column tblx.Column) Kind {
@@ -24,7 +25,7 @@ func inferTextKind(rows []tblx.Row, index int) Kind {
 			continue
 		}
 		cell := strings.ToUpper(strings.TrimSpace(tblx.StripANSI(cellText(row[index]))))
-		if cell == "" || cell == "-" {
+		if cellsyntax.IsMissing(cell) {
 			continue
 		}
 		totalPopulated++
@@ -46,13 +47,13 @@ func inferNumericKind(rows []tblx.Row, index int) Kind {
 			continue
 		}
 		cell := strings.ToLower(strings.TrimSpace(tblx.StripANSI(cellText(row[index]))))
-		if cell == "" || cell == "-" {
+		if cellsyntax.IsMissing(cell) {
 			continue
 		}
 		switch {
 		case strings.HasSuffix(cell, "%"):
 			percentCount++
-		case hasBytesSuffix(cell):
+		case cellsyntax.HasByteUnitEnding(cell):
 			bytesCount++
 		default:
 			numberCount++
@@ -68,17 +69,8 @@ func inferNumericKind(rows []tblx.Row, index int) Kind {
 }
 
 func cellText(value any) string {
-	if cell, ok := value.(tblx.Cell); ok {
-		return cell.TextValue()
+	if value == nil {
+		return "<nil>"
 	}
-	return fmt.Sprint(value)
-}
-
-func hasBytesSuffix(value string) bool {
-	for _, suffix := range []string{"b", "k", "kb", "kib", "m", "mb", "mib", "g", "gb", "gib", "t", "tb", "tib", "p", "pb", "pib", "e", "eb", "eib"} {
-		if strings.HasSuffix(value, suffix) {
-			return true
-		}
-	}
-	return false
+	return tabledata.Text(value)
 }

@@ -15,7 +15,7 @@ func csvPath(path string, data Data, index, total int) string {
 	}
 	directory := strings.TrimSuffix(path, filepath.Ext(path))
 	label := SheetName(data.Title)
-	if label == "Report" {
+	if label == defaultSheetName {
 		label = fmt.Sprintf("table %d", index+1)
 	}
 	return filepath.Join(directory, fmt.Sprintf("%02d %s.csv", index+1, label))
@@ -26,7 +26,7 @@ func writeCSV(path string, tables []Data) ([]string, error) {
 	for index, data := range tables {
 		tablePath := csvPath(path, data, index, len(tables))
 		if directory := filepath.Dir(tablePath); directory != "" && directory != "." {
-			if err := os.MkdirAll(directory, 0o755); err != nil {
+			if err := os.MkdirAll(directory, exportDirMode); err != nil {
 				return nil, fmt.Errorf("create CSV export dir %s: %w", directory, err)
 			}
 		}

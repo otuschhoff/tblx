@@ -95,8 +95,10 @@ func (cell Cell) TextValue() string {
 		return ""
 	}
 	switch value := cell.Value.(type) {
+	case string:
+		return value
 	case time.Time:
-		return value.Format("2006-01-02 15:04:05")
+		return value.Format(time.DateTime)
 	case time.Duration:
 		return value.String()
 	default:
@@ -136,16 +138,15 @@ type Table struct {
 	Export  ExportTableHints
 }
 
-func isSeparatorRow(row Row) bool {
-	return IsSeparatorRow(row)
-}
-
 func cellText(value any) string {
-	if cell, ok := value.(Cell); ok {
+	switch cell := value.(type) {
+	case Cell:
 		return cell.TextValue()
-	}
-	if value == nil {
+	case string:
+		return cell
+	case nil:
 		return ""
+	default:
+		return fmt.Sprint(value)
 	}
-	return fmt.Sprint(value)
 }

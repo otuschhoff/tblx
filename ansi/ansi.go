@@ -29,7 +29,7 @@ var Pattern = regexp.MustCompile(sgr.Pattern)
 func Color(code, value string) string { return sgr.Color(code, value) }
 
 // Strip removes SGR sequences matched by Pattern.
-func Strip(value string) string { return Pattern.ReplaceAllString(value, "") }
+func Strip(value string) string { return sgr.Strip(Pattern, value) }
 
 // MetricGraph renders a grayscale bar scaled to maxValue, padded to width.
 func MetricGraph(value, maxValue float64, width int) string {

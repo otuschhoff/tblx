@@ -3,18 +3,14 @@ package tblx
 import (
 	"cmp"
 	"fmt"
-	"regexp"
 	"slices"
-	"sort"
-	"strconv"
 	"strings"
+
+	"github.com/otuschhoff/tblx/internal/cellsyntax"
+	"github.com/otuschhoff/tblx/internal/tablecmd"
 )
 
-const (
-	sortFlagName        = "sort"
-	hideColumnFlagName  = "hide-col"
-	orderColumnFlagName = "order-col"
-)
+var columnNameSeparators = strings.NewReplacer("_", " ", "-", " ")
 
 // ViewOptions describes columns to sort, hide, or move to the front by header name.
 // Its zero value leaves the table unchanged.
@@ -31,7 +27,7 @@ func (view ViewOptions) empty() bool {
 // NormalizeColumnName strips SGR codes, folds case, and normalizes separators and spaces.
 func NormalizeColumnName(value string) string {
 	value = StripANSI(value)
-	value = strings.NewReplacer("_", " ", "-", " ").Replace(value)
+	value = columnNameSeparators.Replace(value)
 	return strings.Join(strings.Fields(strings.ToLower(value)), " ")
 }
 
@@ -117,7 +113,7 @@ func (model Table) resolveSortKeys(terms []string) ([]sortKey, error) {
 		if strings.TrimSpace(name) == "" {
 			continue
 		}
-		indexes, err := model.resolveColumnNames([]string{name}, sortFlagName)
+		indexes, err := model.resolveColumnNames([]string{name}, tablecmd.Sort)
 		if err != nil {
 			return nil, err
 		}
@@ -145,11 +141,11 @@ func (model Table) columnIsNumeric(index int) bool {
 	}
 	populated := 0
 	for _, row := range model.Rows {
-		if isSeparatorRow(row) {
+		if IsSeparatorRow(row) {
 			break
 		}
 		cell := strings.TrimSpace(rowCell(row, index))
-		if cell == "" || cell == "-" {
+		if cellsyntax.IsMissing(cell) {
 			continue
 		}
 		if _, ok := ParseCellNumber(cell); !ok {
@@ -167,7 +163,7 @@ func (model Table) ColumnIsNumeric(index int) bool { return model.columnIsNumeri
 func (model Table) columnOrder(view ViewOptions) ([]int, error) {
 	hidden := make(map[int]struct{})
 	if len(view.HideCols) > 0 {
-		indexes, err := model.resolveColumnNames(view.HideCols, hideColumnFlagName)
+		indexes, err := model.resolveColumnNames(view.HideCols, tablecmd.HideColumn)
 		if err != nil {
 			return nil, err
 		}
@@ -178,7 +174,7 @@ func (model Table) columnOrder(view ViewOptions) ([]int, error) {
 	var order []int
 	placed := make(map[int]struct{})
 	if len(view.OrderCols) > 0 {
-		indexes, err := model.resolveColumnNames(view.OrderCols, orderColumnFlagName)
+		indexes, err := model.resolveColumnNames(view.OrderCols, tablecmd.OrderColumn)
 		if err != nil {
 			return nil, err
 		}
@@ -233,7 +229,7 @@ func (model Table) selectColumns(order []int) Table {
 	}
 	result.Rows = make([]Row, 0, len(model.Rows))
 	for _, row := range model.Rows {
-		if isSeparatorRow(row) {
+		if IsSeparatorRow(row) {
 			result.Rows = append(result.Rows, slices.Clone(row))
 		} else {
 			result.Rows = append(result.Rows, projectRow(row, order))
@@ -275,17 +271,16 @@ type sortCell struct {
 
 func classifySortCell(value string) sortCell {
 	text := strings.ToLower(strings.TrimSpace(value))
-	if text == "" || text == "-" {
+	if cellsyntax.IsMissing(text) {
 		return sortCell{class: sortMissing}
 	}
-	if number, ok := parseNormalizedCellNumber(text); ok {
+	if number, ok := cellsyntax.ParseNumber(text); ok {
 		return sortCell{class: sortNumber, number: number}
 	}
 	return sortCell{class: sortText, text: text}
 }
 
-func compareCells(left, right string) int {
-	leftCell, rightCell := classifySortCell(left), classifySortCell(right)
+func compareSortCells(leftCell, rightCell sortCell) int {
 	if order := cmp.Compare(leftCell.class, rightCell.class); order != 0 {
 		return order
 	}
@@ -296,62 +291,55 @@ func compareCells(left, right string) int {
 }
 
 func sortRows(rows []Row, keys []sortKey) []Row {
-	if len(keys) == 0 {
-		return rows
-	}
 	cut := len(rows)
 	for index, row := range rows {
-		if isSeparatorRow(row) {
+		if IsSeparatorRow(row) {
 			cut = index
 			break
 		}
 	}
-	sorted := append([]Row(nil), rows[:cut]...)
-	sort.SliceStable(sorted, func(left, right int) bool {
-		for _, key := range keys {
-			comparison := compareCells(rowCell(sorted[left], key.index), rowCell(sorted[right], key.index))
-			if comparison == 0 {
-				continue
-			}
-			if key.descending {
-				return comparison > 0
-			}
-			return comparison < 0
+	if cut < 2 || len(keys) == 0 {
+		return rows
+	}
+	values := make([][]sortCell, len(keys))
+	for index, key := range keys {
+		column := make([]sortCell, cut)
+		for rowIndex, row := range rows[:cut] {
+			column[rowIndex] = classifySortCell(rowCell(row, key.index))
 		}
-		return false
+		values[index] = column
+	}
+	order := make([]int, cut)
+	for index := range order {
+		order[index] = index
+	}
+	slices.SortStableFunc(order, func(left, right int) int {
+		for index, column := range values {
+			if comparison := compareSortCells(column[left], column[right]); comparison != 0 {
+				if keys[index].descending {
+					return -comparison
+				}
+				return comparison
+			}
+		}
+		return 0
 	})
-	return append(sorted, rows[cut:]...)
+	sorted := make([]Row, len(rows))
+	for index, source := range order {
+		sorted[index] = rows[source]
+	}
+	copy(sorted[cut:], rows[cut:])
+	return sorted
 }
-
-var (
-	cellNumberPattern = regexp.MustCompile(`^([+-]?[0-9][0-9,]*(?:\.[0-9]+)?)\s*(%|[kmgtpe]i?b?|b)?$`)
-	cellUnitScale     = map[string]float64{"": 1, "%": 1, "b": 1, "k": 1 << 10, "kb": 1 << 10, "kib": 1 << 10, "m": 1 << 20, "mb": 1 << 20, "mib": 1 << 20, "g": 1 << 30, "gb": 1 << 30, "gib": 1 << 30, "t": 1 << 40, "tb": 1 << 40, "tib": 1 << 40, "p": 1 << 50, "pb": 1 << 50, "pib": 1 << 50, "e": 1 << 60, "eb": 1 << 60, "eib": 1 << 60}
-)
 
 // ParseCellNumber parses display text with optional grouping, percent, or byte-unit notation.
 // A blank or dash returns zero with a true result.
 func ParseCellNumber(value string) (float64, bool) {
 	trimmed := strings.ToLower(strings.TrimSpace(value))
-	if trimmed == "" || trimmed == "-" {
+	if cellsyntax.IsMissing(trimmed) {
 		return 0, true
 	}
-	return parseNormalizedCellNumber(trimmed)
-}
-
-func parseNormalizedCellNumber(value string) (float64, bool) {
-	match := cellNumberPattern.FindStringSubmatch(value)
-	if match == nil {
-		return 0, false
-	}
-	number, err := strconv.ParseFloat(strings.ReplaceAll(match[1], ",", ""), 64)
-	if err != nil {
-		return 0, false
-	}
-	scale, ok := cellUnitScale[match[2]]
-	if !ok {
-		return 0, false
-	}
-	return number * scale, true
+	return cellsyntax.ParseNumber(trimmed)
 }
 
 // ApplyView projects and sorts a table. An empty view returns the original table

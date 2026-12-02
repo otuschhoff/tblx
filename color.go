@@ -60,7 +60,7 @@ func PercentGraphCell(value float64, width int) string { return sgr.PercentGraph
 func PercentGraphColor(value float64) (int, int, int) { return sgr.PercentGraphColor(value) }
 
 // StripANSI removes numeric SGR sequences, not arbitrary terminal control codes.
-func StripANSI(value string) string { return ANSIPattern.ReplaceAllString(value, "") }
+func StripANSI(value string) string { return sgr.Strip(ANSIPattern, value) }
 
 // ANSIToHTML escapes text and translates supported SGR styles to spans.
 func ANSIToHTML(value string) string { return sgr.ToHTML(ANSIPattern, value) }

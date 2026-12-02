@@ -3,10 +3,9 @@ package guimodel
 
 import (
 	"math"
-	"strings"
 
 	"github.com/otuschhoff/tblx"
-	"github.com/otuschhoff/tblx/export"
+	"github.com/otuschhoff/tblx/internal/tabledata"
 )
 
 //go:generate go run ./internal/generate
@@ -95,53 +94,72 @@ type Payload struct {
 // or presentation hints that the wire format cannot represent.
 func PayloadFor(model tblx.Table) Payload {
 	model, rowTones := visibleTable(model)
-	data := export.DataFor(model)
-	rows := data.Rows
-	if len(model.Footer) > 0 && len(rows) > 0 {
-		rows = rows[:len(rows)-1]
+	headers := tabledata.Headers(model.Columns)
+	columns := payloadColumns(model, headers, tabledata.Keys(headers, model.Columns))
+	rows := make([][]string, len(model.Rows))
+	for index, row := range model.Rows {
+		rows[index] = plainRow(row, len(columns))
 	}
-
-	columns := payloadColumns(model, data.Keys)
 	toneRows, linkRows := payloadCellMetadata(model, rowTones)
 
 	var footer []string
-	if len(model.Footer) > 0 && len(data.Rows) > 0 {
-		footer = data.Rows[len(data.Rows)-1]
+	if len(model.Footer) > 0 {
+		footer = plainRow(model.Footer, len(columns))
+	} else if len(rows) == 0 {
+		rows = nil
 	}
-	return Payload{Version: Version, Title: data.Title, Columns: columns, Rows: rows, Footer: footer, Stats: Stats{TotalRows: len(rows)}, CellTones: toneRows, CellLinks: linkRows}
+	return Payload{Version: Version, Title: tblx.StripANSI(model.Title), Columns: columns, Rows: rows, Footer: footer, Stats: Stats{TotalRows: len(rows)}, CellTones: toneRows, CellLinks: linkRows}
+}
+
+func plainRow(row tblx.Row, width int) []string {
+	values := make([]string, width)
+	for index, value := range row {
+		values[index] = tblx.StripANSI(tabledata.Text(value))
+	}
+	return values
 }
 
 func payloadCellMetadata(model tblx.Table, rowTones []tblx.Tone) ([][]Tone, [][]string) {
-	toneRows := make([][]Tone, len(model.Rows))
-	linkRows := make([][]string, len(model.Rows))
-	hasTones, hasLinks := false, false
+	var tones [][]Tone
+	var links [][]string
 	for rowIndex, row := range model.Rows {
-		toneRows[rowIndex] = make([]Tone, len(model.Columns))
-		linkRows[rowIndex] = make([]string, len(model.Columns))
-		rowTone := payloadTone(rowTones[rowIndex])
+		rowTone := ToneDefault
+		if rowTones != nil {
+			rowTone = payloadTone(rowTones[rowIndex])
+		}
 		for columnIndex := range model.Columns {
-			tone := rowTone
-			if columnIndex < len(row) {
-				if cell, ok := row[columnIndex].(tblx.Cell); ok {
-					if override := payloadTone(cell.Tone); override != ToneDefault {
-						tone = override
-					}
-					linkRows[rowIndex][columnIndex] = cell.Link
-					hasLinks = hasLinks || cell.Link != ""
-				}
-			}
-			toneRows[rowIndex][columnIndex] = tone
-			hasTones = hasTones || tone != ToneDefault
+			tone, link := cellMetadata(row, columnIndex, rowTone)
+			setMetadata(&tones, len(model.Rows), len(model.Columns), rowIndex, columnIndex, tone)
+			setMetadata(&links, len(model.Rows), len(model.Columns), rowIndex, columnIndex, link)
 		}
 	}
-	if !hasTones {
-		toneRows = nil
-	}
-	if !hasLinks {
-		linkRows = nil
-	}
+	return tones, links
+}
 
-	return toneRows, linkRows
+func cellMetadata(row tblx.Row, index int, fallback Tone) (Tone, string) {
+	if index < len(row) {
+		if cell, ok := row[index].(tblx.Cell); ok {
+			if tone := payloadTone(cell.Tone); tone != ToneDefault {
+				return tone, cell.Link
+			}
+			return fallback, cell.Link
+		}
+	}
+	return fallback, ""
+}
+
+func setMetadata[Value ~string](matrix *[][]Value, height, width, row, column int, value Value) {
+	if value == "" {
+		return
+	}
+	if *matrix == nil {
+		rows := make([][]Value, height)
+		for index := range rows {
+			rows[index] = make([]Value, width)
+		}
+		*matrix = rows
+	}
+	(*matrix)[row][column] = value
 }
 
 // Table reconstructs a display-oriented table without validating the payload or its version.
@@ -189,26 +207,26 @@ func visibleTable(model tblx.Table) (tblx.Table, []tblx.Tone) {
 			return nil
 		}
 		projected := make(tblx.Row, len(visible))
-		for index := range projected {
-			projected[index] = ""
-		}
 		for index, source := range visible {
 			if source < len(row) {
 				projected[index] = row[source]
+			} else {
+				projected[index] = ""
 			}
 		}
 		return projected
 	}
 	rows := make([]tblx.Row, 0, len(model.Rows))
-	rowTones := make([]tblx.Tone, 0, len(model.Rows))
+	var rowTones []tblx.Tone
+	if model.RowTone != nil {
+		rowTones = make([]tblx.Tone, 0, len(model.Rows))
+	}
 	for _, row := range model.Rows {
 		if !tblx.IsSeparatorRow(row) {
-			rowTone := tblx.ToneDefault
 			if model.RowTone != nil {
-				rowTone = model.RowTone(row)
+				rowTones = append(rowTones, model.RowTone(row))
 			}
 			rows = append(rows, projectRow(row))
-			rowTones = append(rowTones, rowTone)
 		}
 	}
 	model.Columns = columns
@@ -218,7 +236,7 @@ func visibleTable(model tblx.Table) (tblx.Table, []tblx.Tone) {
 	return model, rowTones
 }
 
-func payloadColumns(model tblx.Table, keys []string) []Column {
+func payloadColumns(model tblx.Table, headers, keys []string) []Column {
 	columns := make([]Column, len(model.Columns))
 	sources := make(map[string]bool, len(columns))
 	for index, column := range model.Columns {
@@ -229,7 +247,7 @@ func payloadColumns(model tblx.Table, keys []string) []Column {
 		}
 		columns[index] = Column{
 			Key:             keys[index],
-			Header:          tblx.StripANSI(column.Header),
+			Header:          headers[index],
 			Align:           payloadAlign(column.Align, kind),
 			Kind:            kind,
 			HiddenByDefault: column.GUI.HiddenByDefault,
@@ -297,7 +315,7 @@ func payloadGraph(graph *tblx.GraphHints) *Graph {
 		return nil
 	}
 	return &Graph{
-		Of:       strings.ToValidUTF8(graph.Of, "\uFFFD"),
+		Of:       tabledata.ValidUTF8(graph.Of),
 		Max:      finiteGraphValue(graph.Max),
 		Warn:     finiteGraphValue(graph.Warn),
 		Critical: finiteGraphValue(graph.Critical),

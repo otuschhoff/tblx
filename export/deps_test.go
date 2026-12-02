@@ -9,6 +9,7 @@ import (
 func TestDependencyBoundary(t *testing.T) {
 	deptest.AssertDependencyClosure(t,
 		"github.com/otuschhoff/tblx",
+		"github.com/otuschhoff/tblx/internal/tabledata",
 		"github.com/xuri/excelize/v2",
 	)
 }

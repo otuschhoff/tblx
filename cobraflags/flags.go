@@ -6,14 +6,15 @@ import (
 
 	"github.com/otuschhoff/tblx"
 	"github.com/otuschhoff/tblx/export"
+	"github.com/otuschhoff/tblx/internal/tablecmd"
 )
 
 // Names, shorthand, and help text for view flags.
 const (
-	SortFlagName         = "sort"
+	SortFlagName         = tablecmd.Sort
 	SortFlagShorthand    = "S"
-	HideColumnFlagName   = "hide-col"
-	OrderColumnFlagName  = "order-col"
+	HideColumnFlagName   = tablecmd.HideColumn
+	OrderColumnFlagName  = tablecmd.OrderColumn
 	SortFlagUsage        = "Sort rows by column names: col[:asc|:desc][,col2...] (default: desc for numeric columns, asc for text)"
 	HideColumnFlagUsage  = "Hide a column by name; repeatable and comma-separated"
 	OrderColumnFlagUsage = "Move columns to the front in this order: col1[,col2...]; the rest keep their default order"
@@ -32,7 +33,7 @@ func AddExportFlags(cmd *cobra.Command, options *export.Options) {
 			continue
 		}
 		cmd.Flags().StringVar(target, name, "", format.Usage())
-		cmd.Flags().Lookup(name).NoOptDefVal = "auto"
+		cmd.Flags().Lookup(name).NoOptDefVal = tablecmd.AutomaticPath
 	}
 }
 

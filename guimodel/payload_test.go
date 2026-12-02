@@ -245,8 +245,15 @@ func TestPayloadForProjectsRowsFooterAndMetadataTogether(t *testing.T) {
 
 func TestPayloadForEmptyTable(t *testing.T) {
 	payload := PayloadFor(tblx.Table{})
-	if payload.Version != Version || payload.Stats.TotalRows != 0 || len(payload.Columns) != 0 || len(payload.Rows) != 0 || payload.Footer != nil || payload.CellTones != nil || payload.CellLinks != nil {
+	if payload.Version != Version || payload.Stats.TotalRows != 0 || len(payload.Columns) != 0 || payload.Rows != nil || payload.Footer != nil || payload.CellTones != nil || payload.CellLinks != nil {
 		t.Fatalf("empty payload = %#v", payload)
+	}
+}
+
+func TestPayloadForFooterWithoutRows(t *testing.T) {
+	payload := PayloadFor(tblx.Table{Columns: tblx.TextColumns("VALUE"), Footer: tblx.Row{"TOTAL"}})
+	if payload.Rows == nil || len(payload.Rows) != 0 || !reflect.DeepEqual(payload.Footer, []string{"TOTAL"}) {
+		t.Fatalf("footer-only payload = %#v", payload)
 	}
 }
 
