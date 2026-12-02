@@ -3,6 +3,7 @@ package guimodel
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/otuschhoff/tblx"
@@ -85,28 +86,7 @@ func PayloadFor(model tblx.Table) Payload {
 		rows = rows[:len(rows)-1]
 	}
 
-	columns := make([]Column, len(model.Columns))
-	for index, column := range model.Columns {
-		kind := Kind(column.Kind)
-		if column.Kind == tblx.KindText {
-			kind = inferKind(model, index, column)
-		}
-		graph := payloadGraph(column.Graph)
-		if kind == KindGraph && graph == nil {
-			graph = &Graph{}
-		}
-		if graph != nil && graph.Of == "" && index > 0 {
-			graph.Of = data.Keys[index-1]
-		}
-		columns[index] = Column{
-			Key:             data.Keys[index],
-			Header:          tblx.StripANSI(column.Header),
-			Align:           payloadAlign(column),
-			Kind:            kind,
-			HiddenByDefault: column.GUI.HiddenByDefault,
-			Graph:           graph,
-		}
-	}
+	columns := payloadColumns(model, data.Keys)
 
 	toneRows := make([][]Tone, len(model.Rows))
 	linkRows := make([][]string, len(model.Rows))
@@ -114,20 +94,20 @@ func PayloadFor(model tblx.Table) Payload {
 	for rowIndex, row := range model.Rows {
 		toneRows[rowIndex] = make([]Tone, len(model.Columns))
 		linkRows[rowIndex] = make([]string, len(model.Columns))
-		rowTone := rowTones[rowIndex]
-		for columnIndex, value := range row {
-			toneRows[rowIndex][columnIndex] = Tone(rowTone)
-			cell, ok := value.(tblx.Cell)
-			if !ok {
-				hasTones = hasTones || rowTone != tblx.ToneDefault
-				continue
+		rowTone := payloadTone(rowTones[rowIndex])
+		for columnIndex := range columns {
+			tone := rowTone
+			if columnIndex < len(row) {
+				if cell, ok := row[columnIndex].(tblx.Cell); ok {
+					if override := payloadTone(cell.Tone); override != ToneDefault {
+						tone = override
+					}
+					linkRows[rowIndex][columnIndex] = cell.Link
+					hasLinks = hasLinks || cell.Link != ""
+				}
 			}
-			if cell.Tone != tblx.ToneDefault {
-				toneRows[rowIndex][columnIndex] = Tone(cell.Tone)
-			}
-			linkRows[rowIndex][columnIndex] = cell.Link
-			hasTones = hasTones || toneRows[rowIndex][columnIndex] != ToneDefault
-			hasLinks = hasLinks || cell.Link != ""
+			toneRows[rowIndex][columnIndex] = tone
+			hasTones = hasTones || tone != ToneDefault
 		}
 	}
 	if !hasTones {
@@ -214,11 +194,65 @@ func visibleTable(model tblx.Table) (tblx.Table, []tblx.Tone) {
 	return model, rowTones
 }
 
-func payloadAlign(column tblx.Column) Align {
-	align := column.Align
+func payloadColumns(model tblx.Table, keys []string) []Column {
+	columns := make([]Column, len(model.Columns))
+	sources := make(map[string]bool, len(columns))
+	for index, column := range model.Columns {
+		kind := payloadKind(model, index, column)
+		graph := payloadGraph(column.Graph)
+		if kind == KindGraph && graph == nil {
+			graph = &Graph{}
+		}
+		columns[index] = Column{
+			Key:             keys[index],
+			Header:          tblx.StripANSI(column.Header),
+			Align:           payloadAlign(column.Align, kind),
+			Kind:            kind,
+			HiddenByDefault: column.GUI.HiddenByDefault,
+			Graph:           graph,
+		}
+		if graph == nil {
+			sources[keys[index]] = true
+		}
+	}
+	var precedingSource string
+	for _, column := range columns {
+		switch {
+		case column.Graph == nil:
+			precedingSource = column.Key
+		case column.Graph.Of == "":
+			column.Graph.Of = precedingSource
+		case !sources[column.Graph.Of]:
+			column.Graph.Of = ""
+		}
+	}
+	return columns
+}
+
+func payloadKind(model tblx.Table, index int, column tblx.Column) Kind {
+	switch column.Kind {
+	case tblx.KindText:
+		return inferKind(model, index, column)
+	case tblx.KindNumber, tblx.KindBytes, tblx.KindPercent, tblx.KindDuration, tblx.KindDate, tblx.KindStatus, tblx.KindGraph:
+		return Kind(column.Kind)
+	default:
+		return KindText
+	}
+}
+
+func payloadTone(tone tblx.Tone) Tone {
+	switch tone {
+	case tblx.ToneMuted, tblx.ToneEmphasis, tblx.ToneInfo, tblx.ToneSuccess, tblx.ToneWarning, tblx.ToneCritical:
+		return Tone(tone)
+	default:
+		return ToneDefault
+	}
+}
+
+func payloadAlign(align tblx.Align, kind Kind) Align {
 	if align == tblx.AlignAuto {
-		switch column.Kind {
-		case tblx.KindNumber, tblx.KindBytes, tblx.KindPercent, tblx.KindDuration:
+		switch kind {
+		case KindNumber, KindBytes, KindPercent, KindDuration:
 			align = tblx.AlignRight
 		default:
 			align = tblx.AlignLeft
@@ -238,7 +272,19 @@ func payloadGraph(graph *tblx.GraphHints) *Graph {
 	if graph == nil {
 		return nil
 	}
-	return &Graph{Of: strings.ToValidUTF8(graph.Of, "\uFFFD"), Max: graph.Max, Warn: graph.Warn, Critical: graph.Critical}
+	return &Graph{
+		Of:       strings.ToValidUTF8(graph.Of, "\uFFFD"),
+		Max:      finiteGraphValue(graph.Max),
+		Warn:     finiteGraphValue(graph.Warn),
+		Critical: finiteGraphValue(graph.Critical),
+	}
+}
+
+func finiteGraphValue(value float64) float64 {
+	if math.IsNaN(value) || math.IsInf(value, 0) {
+		return 0
+	}
+	return value
 }
 
 func coreGraph(graph *Graph) *tblx.GraphHints {

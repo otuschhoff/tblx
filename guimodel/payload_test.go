@@ -2,10 +2,14 @@ package guimodel
 
 import (
 	"encoding/json"
+	"math"
+	"os"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/google/jsonschema-go/jsonschema"
 
 	"github.com/otuschhoff/tblx"
 )
@@ -243,5 +247,167 @@ func TestPayloadForEmptyTable(t *testing.T) {
 	payload := PayloadFor(tblx.Table{})
 	if payload.Version != Version || payload.Stats.TotalRows != 0 || len(payload.Columns) != 0 || len(payload.Rows) != 0 || payload.Footer != nil || payload.CellTones != nil || payload.CellLinks != nil {
 		t.Fatalf("empty payload = %#v", payload)
+	}
+}
+
+func TestPayloadForConformsToV1Schema(t *testing.T) {
+	content, err := os.ReadFile("schema/payload.v1.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema jsonschema.Schema
+	if err := json.Unmarshal(content, &schema); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := schema.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	graphModel := tblx.Table{Columns: []tblx.Column{
+		{Key: "source", Header: "SOURCE", Kind: tblx.KindNumber},
+		{Key: "hidden", Header: "HIDDEN", Kind: tblx.KindNumber},
+		{Key: "explicit", Header: "EXPLICIT", Kind: tblx.KindGraph, Graph: &tblx.GraphHints{Of: "source"}},
+		{Key: "missing", Header: "MISSING", Kind: tblx.KindGraph, Graph: &tblx.GraphHints{Of: "hidden"}},
+		{Key: "self", Header: "SELF", Kind: tblx.KindGraph, Graph: &tblx.GraphHints{Of: "self"}},
+		{Key: "chain", Header: "CHAIN", Kind: tblx.KindGraph, Graph: &tblx.GraphHints{Of: "explicit"}},
+		{Key: "implicit", Header: "IMPLICIT", Kind: tblx.KindGraph},
+	}}
+	viewed, err := graphModel.ApplyView(tblx.ViewOptions{
+		HideCols: []string{"hidden"}, OrderCols: []string{"explicit", "source", "missing", "self", "chain", "implicit"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name  string
+		model tblx.Table
+		check func(*testing.T, Payload)
+	}{
+		{name: "empty"},
+		{name: "zero rows", model: tblx.Table{Columns: tblx.TextColumns("VALUE"), Footer: tblx.Row{"TOTAL"}}},
+		{name: "zero visible columns", model: tblx.Table{
+			Columns: []tblx.Column{{Header: "HIDDEN", Hidden: true}}, Rows: []tblx.Row{{"hidden"}, nil, tblx.SeparatorRow()},
+		}, check: func(t *testing.T, payload Payload) {
+			if len(payload.Rows) != 2 || len(payload.Columns) != 0 || payload.CellTones != nil || payload.CellLinks != nil {
+				t.Errorf("unexpected zero-column payload: %+v", payload)
+			}
+		}},
+		{name: "unknown kinds and tones", model: tblx.Table{
+			Columns: []tblx.Column{{Header: "VALUE", Kind: tblx.Kind("future")}, {Header: "LINK"}},
+			Rows: []tblx.Row{
+				{42, tblx.Cell{Text: "entry", Tone: tblx.Tone("future"), Link: "object://entry"}},
+				tblx.SeparatorRow(),
+				{tblx.Cell{Text: "warning", Tone: tblx.ToneWarning}},
+				nil,
+			},
+			RowTone: func(row tblx.Row) tblx.Tone {
+				if len(row) == 1 {
+					return tblx.Tone("future")
+				}
+				return tblx.ToneMuted
+			},
+		}, check: func(t *testing.T, payload Payload) {
+			if payload.Columns[0].Kind != KindText || payload.Columns[0].Align != AlignLeft {
+				t.Errorf("unsupported kind projection = %+v", payload.Columns[0])
+			}
+			if want := [][]Tone{{ToneMuted, ToneMuted}, {ToneWarning, ToneDefault}, {ToneMuted, ToneMuted}}; !reflect.DeepEqual(payload.CellTones, want) {
+				t.Errorf("cell tones = %v, want %v", payload.CellTones, want)
+			}
+			if want := [][]string{{"", "object://entry"}, {"", ""}, {"", ""}}; !reflect.DeepEqual(payload.CellLinks, want) {
+				t.Errorf("cell links = %v, want %v", payload.CellLinks, want)
+			}
+		}},
+		{name: "alignment", model: tblx.Table{
+			Columns: []tblx.Column{
+				{Header: "INFERRED"}, {Header: "EXPLICIT", Kind: tblx.KindDuration},
+				{Header: "LEFT", Align: tblx.AlignLeft}, {Header: "CENTER", Kind: tblx.KindNumber, Align: tblx.AlignCenter},
+			},
+			Rows: []tblx.Row{{"5 GB", "1h", 3, 4}},
+		}, check: func(t *testing.T, payload Payload) {
+			for index, want := range []Align{AlignRight, AlignRight, AlignLeft, AlignCenter} {
+				if got := payload.Columns[index].Align; got != want {
+					t.Errorf("column %d align = %q, want %q", index, got, want)
+				}
+			}
+		}},
+		{name: "view graph sources", model: viewed, check: func(t *testing.T, payload Payload) {
+			for index, want := range map[int]string{0: "source", 2: "", 3: "", 4: "", 5: "source"} {
+				if got := payload.Columns[index].Graph; got == nil || got.Of != want {
+					t.Errorf("graph %q = %+v, want source %q", payload.Columns[index].Key, got, want)
+				}
+			}
+		}},
+		{name: "graph without source and nonfinite hints", model: tblx.Table{Columns: []tblx.Column{
+			{Kind: tblx.KindGraph, Graph: &tblx.GraphHints{Max: math.Inf(1), Warn: math.NaN(), Critical: 90}},
+			{Kind: tblx.KindGraph},
+			{Key: "hinted", Kind: tblx.KindNumber, Graph: &tblx.GraphHints{}},
+			{Kind: tblx.KindGraph, Graph: &tblx.GraphHints{Of: "hinted"}},
+		}}, check: func(t *testing.T, payload Payload) {
+			if graph := payload.Columns[0].Graph; graph == nil || *graph != (Graph{Critical: 90}) {
+				t.Errorf("graph = %+v, want only a critical threshold", graph)
+			}
+			if graph := payload.Columns[1].Graph; graph == nil || graph.Of != "" {
+				t.Errorf("graph with no preceding non-graph source = %+v", graph)
+			}
+			if graph := payload.Columns[3].Graph; graph == nil || graph.Of != "" {
+				t.Errorf("graph referring to a column with graph hints = %+v", graph)
+			}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			payload := PayloadFor(test.model)
+			encoded, err := json.Marshal(payload)
+			if err != nil {
+				t.Errorf("marshal payload: %v", err)
+			} else {
+				var instance any
+				if err := json.Unmarshal(encoded, &instance); err != nil {
+					t.Fatal(err)
+				}
+				if err := resolved.Validate(instance); err != nil {
+					t.Errorf("validate payload: %v", err)
+				}
+			}
+			assertPayloadShape(t, payload)
+			if test.check != nil {
+				test.check(t, payload)
+			}
+		})
+	}
+}
+
+func assertPayloadShape(t *testing.T, payload Payload) {
+	t.Helper()
+	if payload.Stats.TotalRows != len(payload.Rows) {
+		t.Errorf("total rows = %d, want %d", payload.Stats.TotalRows, len(payload.Rows))
+	}
+	width := len(payload.Columns)
+	if len(payload.Footer) != 0 && len(payload.Footer) != width {
+		t.Errorf("footer width = %d, want %d", len(payload.Footer), width)
+	}
+	if payload.CellTones != nil && len(payload.CellTones) != len(payload.Rows) {
+		t.Fatalf("tone rows = %d, want %d", len(payload.CellTones), len(payload.Rows))
+	}
+	if payload.CellLinks != nil && len(payload.CellLinks) != len(payload.Rows) {
+		t.Fatalf("link rows = %d, want %d", len(payload.CellLinks), len(payload.Rows))
+	}
+	for index, row := range payload.Rows {
+		if len(row) != width || payload.CellTones != nil && len(payload.CellTones[index]) != width || payload.CellLinks != nil && len(payload.CellLinks[index]) != width {
+			t.Errorf("row %d and its metadata must have width %d", index, width)
+		}
+	}
+	columns := make(map[string]Column, width)
+	for _, column := range payload.Columns {
+		if _, exists := columns[column.Key]; exists || column.Key == "" {
+			t.Errorf("duplicate or empty key %q", column.Key)
+		}
+		columns[column.Key] = column
+	}
+	for _, column := range payload.Columns {
+		if column.Graph != nil && column.Graph.Of != "" {
+			if source, exists := columns[column.Graph.Of]; !exists || source.Kind == KindGraph || source.Graph != nil || column.Key == column.Graph.Of {
+				t.Errorf("column %q has invalid graph source %q", column.Key, column.Graph.Of)
+			}
+		}
 	}
 }

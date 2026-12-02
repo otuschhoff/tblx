@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -97,8 +98,9 @@ func generate() (map[string][]byte, error) {
 	}
 	schema.Schema = "https://json-schema.org/draft/2020-12/schema"
 	schema.Title = "Tblx GUI payload v1"
-	version := any(guimodel.Version)
-	schema.Properties["version"].Const = &version
+	if err := setPayloadVersion(schema); err != nil {
+		return nil, err
+	}
 	schemaJSON, err := json.MarshalIndent(schema, "", "  ")
 	if err != nil {
 		return nil, err
@@ -117,6 +119,16 @@ func generate() (map[string][]byte, error) {
 		"schema/payload.v1.schema.json": schemaJSON,
 		"ts/types.ts":                   types.Bytes(),
 	}, nil
+}
+
+func setPayloadVersion(schema *jsonschema.Schema) error {
+	property := schema.Properties["version"]
+	if property == nil {
+		return errors.New(`generated GUI payload schema is missing the "version" property`)
+	}
+	version := any(guimodel.Version)
+	property.Const = &version
+	return nil
 }
 
 func enumSchema(values []string) *jsonschema.Schema {
