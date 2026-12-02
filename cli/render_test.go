@@ -147,6 +147,11 @@ func TestRenderToCheckedDetectsShortWriteAndSkipsEmpty(t *testing.T) {
 }
 
 func TestGoldenTableStyles(t *testing.T) {
+	if text.FgHiBlack.Sprint("probe") == "probe" {
+		text.EnableColors()
+		t.Cleanup(text.DisableColors)
+	}
+
 	model := tblx.Table{Title: "Style sample", Columns: []tblx.Column{tblx.LeftColumn("Left"), tblx.RightColumn("Right"), tblx.FixedColumn("Fixed", 8)}, Rows: []tblx.Row{{"alpha", "1", "▇▇"}, {"beta", "22", "▃"}, tblx.SeparatorRow(), {"total", "23", ""}}, Footer: tblx.Row{"", "23", ""}}
 	assertStyleGolden(t, "golden_style_opsctl.txt", Render(model, Options{Color: true}))
 	model.CLI.Style = string(tblx.StyleRounded)
