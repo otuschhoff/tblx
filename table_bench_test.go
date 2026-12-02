@@ -1,6 +1,8 @@
 package tblx_test
 
 import (
+	"fmt"
+	"path/filepath"
 	"strconv"
 	"testing"
 
@@ -63,5 +65,40 @@ func BenchmarkTableRender(b *testing.B) {
 	options := cli.Options{Color: true}
 	for b.Loop() {
 		cli.Render(model, options)
+	}
+}
+
+func BenchmarkFile(b *testing.B) {
+	for _, count := range []int{1000, 10000} {
+		model := tblx.Table{
+			Title: "Capacity", Columns: tblx.TextColumns("NAME", "GROUP", "USED", "FREE"),
+			Rows: make([]tblx.Row, count),
+		}
+		for index := range model.Rows {
+			model.Rows[index] = tblx.Row{fmt.Sprintf("volume-%06d", index), "primary", index, count - index}
+		}
+		for _, format := range export.Formats {
+			b.Run(fmt.Sprintf("%s/rows=%d", format, count), func(b *testing.B) {
+				path := filepath.Join(b.TempDir(), "table."+string(format))
+				var options export.Options
+				switch format {
+				case export.CSV:
+					options.CSV = path
+				case export.JSON:
+					options.JSON = path
+				case export.JSONL:
+					options.JSONL = path
+				case export.HTML:
+					options.HTML = path
+				case export.XLSX:
+					options.XLSX = path
+				}
+				for b.Loop() {
+					if err := export.WriteQuiet(model, options); err != nil {
+						b.Fatal(err)
+					}
+				}
+			})
+		}
 	}
 }

@@ -1,11 +1,14 @@
 package export
 
 import (
+	"archive/zip"
+	"bufio"
 	"bytes"
 	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -133,6 +136,45 @@ func writeAndReadExport(t *testing.T, model tblx.Table, options Options, path st
 		t.Fatal(err)
 	}
 	return encoded
+}
+
+func TestStreamedJSONMatchesMarshalIndent(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "rows.json")
+	tables := []Data{
+		{Title: "Z", Keys: []string{"unused"}, Rows: [][]string{{"discarded"}}},
+		{Title: "Empty"},
+		{Title: "Z\nignored", Keys: []string{"z", "a"}, Rows: [][]string{{"<&\n", "\u2028"}, {"ragged"}}},
+	}
+	for _, test := range []struct {
+		name   string
+		tables []Data
+		want   any
+	}{
+		{
+			name: "grouped", tables: tables,
+			want: map[string][]map[string]string{"Empty": {}, "Z": {{"z": "<&\n", "a": "\u2028"}, {"z": "ragged", "a": ""}}},
+		},
+		{name: "empty", tables: tables[1:2], want: []map[string]string{}},
+		{name: "single", tables: tables[:1], want: []map[string]string{{"unused": "discarded"}}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := writeJSON(path, test.tables); err != nil {
+				t.Fatal(err)
+			}
+			got, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := json.MarshalIndent(test.want, "", "  ")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(got, append(want, '\n')) {
+				t.Errorf("JSON = %q, want %q followed by a newline", got, want)
+			}
+		})
+	}
 }
 
 func TestWriteAllJSONLReservesTableMetadataKey(t *testing.T) {
@@ -412,6 +454,20 @@ func TestWriteCSVFileReportsWriteAndCloseErrors(t *testing.T) {
 	}
 }
 
+func TestBufferedExportReportsFlushAndCloseErrors(t *testing.T) {
+	t.Parallel()
+	writeErr := errors.New("flush failed")
+	closeErr := errors.New("close failed")
+	file := &failingCSVFile{writeErr: writeErr, closeErr: closeErr}
+	err := writeBufferedFile(file, func(writer *bufio.Writer) error {
+		_, err := writer.WriteString("small enough to buffer")
+		return err
+	})
+	if file.closed != 1 || !errors.Is(err, writeErr) || !errors.Is(err, closeErr) {
+		t.Errorf("close calls = %d, error = %v", file.closed, err)
+	}
+}
+
 func TestWriteAllCreatesSeparateCSVFiles(t *testing.T) {
 	tables := []tblx.Table{testTable(), {Title: "Targets", Columns: tblx.TextColumns("NAME"), Rows: []tblx.Row{{"remote"}}}}
 	directory := t.TempDir()
@@ -493,6 +549,47 @@ func TestWriteAllXLSXPreservesSheetOrderAndContents(t *testing.T) {
 		if !reflect.DeepEqual(rows, wantRows[index]) {
 			t.Errorf("%s rows = %q, want %q", model.Title, rows, wantRows[index])
 		}
+	}
+}
+
+func TestStreamedXLSXPreservesWorksheetFormatting(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "table.xlsx")
+	model := tblx.Table{
+		Title: "Data", Columns: tblx.TextColumns("NAME", "VALUE"),
+		Rows: []tblx.Row{{"  a very wide value  ", "=1+2"}},
+	}
+	if err := WriteQuiet(model, Options{XLSX: path}); err != nil {
+		t.Fatal(err)
+	}
+	workbook := openTestWorkbook(t, path)
+	if style, err := workbook.GetCellStyle("Data", "A1"); err != nil || style == 0 {
+		t.Errorf("header style = %d, err = %v", style, err)
+	}
+	if panes, err := workbook.GetPanes("Data"); err != nil || !panes.Freeze || panes.YSplit != 1 || panes.TopLeftCell != "A2" {
+		t.Errorf("panes = %+v, err = %v", panes, err)
+	}
+	if width, err := workbook.GetColWidth("Data", "A"); err != nil || width != float64(len("  a very wide value  ")+sheetCellPadding) {
+		t.Errorf("column width = %v, err = %v", width, err)
+	}
+	if value, err := workbook.GetCellValue("Data", "B2"); err != nil || value != "=1+2" {
+		t.Errorf("literal cell = %q, err = %v", value, err)
+	}
+	archive, err := zip.OpenReader(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := archive.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	sheet, err := fs.ReadFile(archive, "xl/worksheets/sheet1.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(sheet, []byte(`<autoFilter ref="$A$1:$B$2"`)) {
+		t.Error("worksheet is missing its A1:B2 auto-filter")
 	}
 }
 

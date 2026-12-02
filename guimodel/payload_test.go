@@ -243,6 +243,24 @@ func TestPayloadForProjectsRowsFooterAndMetadataTogether(t *testing.T) {
 	}
 }
 
+func TestPayloadRowsCanBeAppendedIndependently(t *testing.T) {
+	model := tblx.Table{
+		Columns: tblx.TextColumns("VALUE"),
+		Rows: []tblx.Row{
+			{tblx.Cell{Text: "first", Tone: tblx.ToneSuccess, Link: "first-link"}},
+			{tblx.Cell{Text: "second", Tone: tblx.ToneSuccess, Link: "second-link"}},
+		},
+	}
+	payload := PayloadFor(model)
+	payload.Rows[0] = append(payload.Rows[0], "extra")
+	payload.CellTones[0] = append(payload.CellTones[0], ToneDefault)
+	payload.CellLinks[0] = append(payload.CellLinks[0], "extra-link")
+	model.Rows[1][0] = "changed source"
+	if payload.Rows[1][0] != "second" || payload.CellTones[1][0] == ToneDefault || payload.CellLinks[1][0] != "second-link" {
+		t.Fatalf("appending or changing the source changed the next payload row: %#v", payload)
+	}
+}
+
 func TestPayloadForEmptyTable(t *testing.T) {
 	payload := PayloadFor(tblx.Table{})
 	if payload.Version != Version || payload.Stats.TotalRows != 0 || len(payload.Columns) != 0 || payload.Rows != nil || payload.Footer != nil || payload.CellTones != nil || payload.CellLinks != nil {

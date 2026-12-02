@@ -113,23 +113,6 @@ func writeXLSX(path string, tables []Data) (err error) {
 }
 
 func writeXLSXSheet(file *excelize.File, sheet string, data Data, headerStyle int) error {
-	for index, header := range data.Headers {
-		cellName, _ := excelize.CoordinatesToCellName(index+1, sheetHeaderRow)
-		if err := file.SetCellValue(sheet, cellName, header); err != nil {
-			return fmt.Errorf("write XLSX header: %w", err)
-		}
-		if err := file.SetCellStyle(sheet, cellName, cellName, headerStyle); err != nil {
-			return fmt.Errorf("style XLSX header: %w", err)
-		}
-	}
-	for rowIndex, row := range data.Rows {
-		for index := range data.Headers {
-			cellName, _ := excelize.CoordinatesToCellName(index+1, rowIndex+sheetHeaderRow+1)
-			if err := file.SetCellValue(sheet, cellName, cell(row, index)); err != nil {
-				return fmt.Errorf("write XLSX cell: %w", err)
-			}
-		}
-	}
 	if len(data.Headers) == 0 {
 		return nil
 	}
@@ -137,15 +120,43 @@ func writeXLSXSheet(file *excelize.File, sheet string, data Data, headerStyle in
 	if err := file.AutoFilter(sheet, "A1:"+lastCell, nil); err != nil {
 		return fmt.Errorf("add XLSX filter: %w", err)
 	}
-	if err := file.SetPanes(sheet, &excelize.Panes{Freeze: true, YSplit: sheetHeaderRow, TopLeftCell: "A2", ActivePane: "bottomLeft"}); err != nil {
+	stream, err := file.NewStreamWriter(sheet)
+	if err != nil {
+		return fmt.Errorf("create XLSX stream: %w", err)
+	}
+	if err := stream.SetPanes(&excelize.Panes{Freeze: true, YSplit: sheetHeaderRow, TopLeftCell: "A2", ActivePane: "bottomLeft"}); err != nil {
 		return fmt.Errorf("freeze XLSX header: %w", err)
 	}
-	return sizeXLSXColumns(file, sheet, data)
+	if err := sizeXLSXColumns(stream, data); err != nil {
+		return err
+	}
+	values := make([]any, len(data.Headers))
+	for index, header := range data.Headers {
+		values[index] = excelize.Cell{StyleID: headerStyle, Value: header}
+	}
+	if err := stream.SetRow("A1", values); err != nil {
+		return fmt.Errorf("write XLSX header: %w", err)
+	}
+	for rowIndex, row := range data.Rows {
+		for index := range values {
+			values[index] = cell(row, index)
+		}
+		cellName, err := excelize.CoordinatesToCellName(1, rowIndex+sheetHeaderRow+1)
+		if err != nil {
+			return fmt.Errorf("locate XLSX row: %w", err)
+		}
+		if err := stream.SetRow(cellName, values); err != nil {
+			return fmt.Errorf("write XLSX row: %w", err)
+		}
+	}
+	if err := stream.Flush(); err != nil {
+		return fmt.Errorf("flush XLSX stream: %w", err)
+	}
+	return nil
 }
 
-func sizeXLSXColumns(file *excelize.File, sheet string, data Data) error {
+func sizeXLSXColumns(stream *excelize.StreamWriter, data Data) error {
 	for index, header := range data.Headers {
-		column, _ := excelize.ColumnNumberToName(index + 1)
 		width := float64(len(header) + sheetHeaderPadding)
 		for _, row := range data.Rows {
 			if cellWidth := float64(len(cell(row, index)) + sheetCellPadding); cellWidth > width {
@@ -153,7 +164,7 @@ func sizeXLSXColumns(file *excelize.File, sheet string, data Data) error {
 			}
 		}
 		width = min(width, maxSheetColumnWidth)
-		if err := file.SetColWidth(sheet, column, column, width); err != nil {
+		if err := stream.SetColWidth(index+1, index+1, width); err != nil {
 			return fmt.Errorf("set XLSX column width: %w", err)
 		}
 	}

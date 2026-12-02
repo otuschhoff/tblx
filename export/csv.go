@@ -55,8 +55,8 @@ func writeCSVFile(file io.WriteCloser, data Data) (err error) {
 			return err
 		}
 	}
+	record := make([]string, len(data.Headers))
 	for _, row := range data.Rows {
-		record := make([]string, len(data.Headers))
 		for index := range record {
 			record[index] = cell(row, index)
 		}

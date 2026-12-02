@@ -3,6 +3,7 @@
 package export
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -208,6 +209,23 @@ func writeExport(path string, format Format, tables []Data, options Options) ([]
 	default:
 		return nil, fmt.Errorf("unsupported table export format %q", format)
 	}
+}
+
+func writeBufferedExport(path string, write func(*bufio.Writer) error) error {
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, exportFileMode)
+	if err != nil {
+		return err
+	}
+	return writeBufferedFile(file, write)
+}
+
+func writeBufferedFile(file io.WriteCloser, write func(*bufio.Writer) error) (err error) {
+	defer closeExport(file, &err)
+	buffer := bufio.NewWriter(file)
+	if err := write(buffer); err != nil {
+		return err
+	}
+	return buffer.Flush()
 }
 
 func closeExport(closer io.Closer, result *error) {

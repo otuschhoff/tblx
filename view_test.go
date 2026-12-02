@@ -122,6 +122,22 @@ func TestApplyViewSortsMixedCellsWithStableMultikeyTies(t *testing.T) {
 	}
 }
 
+func TestApplyViewOwnsSortedRowsAndAppendCapacity(t *testing.T) {
+	model := Table{Columns: TextColumns("VALUE"), Rows: []Row{{"c"}, {"a"}, {"b"}, SeparatorRow(), {"tail"}}}
+	result, err := model.ApplyView(ViewOptions{Sort: []string{"value:asc"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result.Rows[0] = append(result.Rows[0], "extra")
+	result.Rows[2][0] = "changed"
+	if result.Rows[1][0] != "b" || !IsSeparatorRow(result.Rows[3]) || result.Rows[4][0] != "tail" {
+		t.Fatalf("view rows = %#v", result.Rows)
+	}
+	if want := []Row{{"c"}, {"a"}, {"b"}, SeparatorRow(), {"tail"}}; !reflect.DeepEqual(model.Rows, want) {
+		t.Fatalf("source rows = %#v, want %#v", model.Rows, want)
+	}
+}
+
 func TestApplyViewTextSortPreservesNormalizedTies(t *testing.T) {
 	model := Table{Columns: TextColumns("VALUE"), Rows: []Row{{" beta "}, {"ALPHA"}, {" alpha "}, {"z"}}}
 	got, err := model.ApplyView(ViewOptions{Sort: []string{"value:asc"}})

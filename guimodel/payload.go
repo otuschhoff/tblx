@@ -96,27 +96,26 @@ func PayloadFor(model tblx.Table) Payload {
 	model, rowTones := visibleTable(model)
 	headers := tabledata.Headers(model.Columns)
 	columns := payloadColumns(model, headers, tabledata.Keys(headers, model.Columns))
-	rows := make([][]string, len(model.Rows))
+	rows := payloadMatrix[string](len(model.Rows), len(columns))
 	for index, row := range model.Rows {
-		rows[index] = plainRow(row, len(columns))
+		fillPlainRow(rows[index], row)
 	}
 	toneRows, linkRows := payloadCellMetadata(model, rowTones)
 
 	var footer []string
 	if len(model.Footer) > 0 {
-		footer = plainRow(model.Footer, len(columns))
+		footer = make([]string, len(columns))
+		fillPlainRow(footer, model.Footer)
 	} else if len(rows) == 0 {
 		rows = nil
 	}
 	return Payload{Version: Version, Title: tblx.StripANSI(model.Title), Columns: columns, Rows: rows, Footer: footer, Stats: Stats{TotalRows: len(rows)}, CellTones: toneRows, CellLinks: linkRows}
 }
 
-func plainRow(row tblx.Row, width int) []string {
-	values := make([]string, width)
+func fillPlainRow(values []string, row tblx.Row) {
 	for index, value := range row {
 		values[index] = tblx.StripANSI(tabledata.Text(value))
 	}
-	return values
 }
 
 func payloadCellMetadata(model tblx.Table, rowTones []tblx.Tone) ([][]Tone, [][]string) {
@@ -153,13 +152,19 @@ func setMetadata[Value ~string](matrix *[][]Value, height, width, row, column in
 		return
 	}
 	if *matrix == nil {
-		rows := make([][]Value, height)
-		for index := range rows {
-			rows[index] = make([]Value, width)
-		}
-		*matrix = rows
+		*matrix = payloadMatrix[Value](height, width)
 	}
 	(*matrix)[row][column] = value
+}
+
+func payloadMatrix[Value ~string](height, width int) [][]Value {
+	rows := make([][]Value, height)
+	cells := make([]Value, height*width)
+	for index := range rows {
+		end := (index + 1) * width
+		rows[index] = cells[end-width : end : end]
+	}
+	return rows
 }
 
 // Table reconstructs a display-oriented table without validating the payload or its version.
@@ -192,6 +197,9 @@ func (payload Payload) Table() tblx.Table {
 func Table(payload Payload) tblx.Table { return payload.Table() }
 
 func visibleTable(model tblx.Table) (tblx.Table, []tblx.Tone) {
+	if canReadPayloadRowsDirectly(model) {
+		return model, nil
+	}
 	visible := make([]int, 0, len(model.Columns))
 	for index, column := range model.Columns {
 		if !column.Hidden {
@@ -234,6 +242,24 @@ func visibleTable(model tblx.Table) (tblx.Table, []tblx.Tone) {
 	model.Footer = projectRow(model.Footer)
 	model.RowTone = nil
 	return model, rowTones
+}
+
+func canReadPayloadRowsDirectly(model tblx.Table) bool {
+	width := len(model.Columns)
+	if model.RowTone != nil || len(model.Footer) != 0 && len(model.Footer) != width {
+		return false
+	}
+	for _, column := range model.Columns {
+		if column.Hidden {
+			return false
+		}
+	}
+	for _, row := range model.Rows {
+		if len(row) != width || tblx.IsSeparatorRow(row) {
+			return false
+		}
+	}
+	return true
 }
 
 func payloadColumns(model tblx.Table, headers, keys []string) []Column {

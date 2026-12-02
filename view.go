@@ -198,16 +198,14 @@ func (model Table) columnOrder(view ViewOptions) ([]int, error) {
 	return order, nil
 }
 
-func projectRow(row Row, order []int) Row {
-	projected := make(Row, 0, len(order))
-	for _, index := range order {
+func projectRow(projected, row Row, order []int) {
+	for target, index := range order {
 		if index < len(row) {
-			projected = append(projected, row[index])
+			projected[target] = row[index]
 		} else {
-			projected = append(projected, "")
+			projected[target] = ""
 		}
 	}
-	return projected
 }
 
 func restoreRow(projected Row, order []int, columnCount int) Row {
@@ -228,15 +226,21 @@ func (model Table) selectColumns(order []int) Table {
 		result.Columns = append(result.Columns, model.Columns[index])
 	}
 	result.Rows = make([]Row, 0, len(model.Rows))
+	width := len(order)
+	cells := make(Row, len(model.Rows)*width)
 	for _, row := range model.Rows {
 		if IsSeparatorRow(row) {
 			result.Rows = append(result.Rows, slices.Clone(row))
 		} else {
-			result.Rows = append(result.Rows, projectRow(row, order))
+			projected := cells[:width:width]
+			projectRow(projected, row, order)
+			result.Rows = append(result.Rows, projected)
+			cells = cells[width:]
 		}
 	}
 	if len(model.Footer) > 0 {
-		result.Footer = projectRow(model.Footer, order)
+		result.Footer = make(Row, width)
+		projectRow(result.Footer, model.Footer, order)
 	}
 	if model.RowTone != nil {
 		rowTone := model.RowTone
@@ -290,7 +294,7 @@ func compareSortCells(leftCell, rightCell sortCell) int {
 	return strings.Compare(leftCell.text, rightCell.text)
 }
 
-func sortRows(rows []Row, keys []sortKey) []Row {
+func sortRows(rows []Row, keys []sortKey) {
 	cut := len(rows)
 	for index, row := range rows {
 		if IsSeparatorRow(row) {
@@ -299,7 +303,7 @@ func sortRows(rows []Row, keys []sortKey) []Row {
 		}
 	}
 	if cut < 2 || len(keys) == 0 {
-		return rows
+		return
 	}
 	values := make([][]sortCell, len(keys))
 	for index, key := range keys {
@@ -324,12 +328,21 @@ func sortRows(rows []Row, keys []sortKey) []Row {
 		}
 		return 0
 	})
-	sorted := make([]Row, len(rows))
 	for index, source := range order {
-		sorted[index] = rows[source]
+		if source == index {
+			continue
+		}
+		first := rows[index]
+		target := index
+		for source != index {
+			rows[target] = rows[source]
+			order[target] = target
+			target = source
+			source = order[target]
+		}
+		rows[target] = first
+		order[target] = target
 	}
-	copy(sorted[cut:], rows[cut:])
-	return sorted
 }
 
 // ParseCellNumber parses display text with optional grouping, percent, or byte-unit notation.
@@ -361,7 +374,7 @@ func (model Table) ApplyView(view ViewOptions) (Table, error) {
 		if err != nil {
 			return model, err
 		}
-		result.Rows = sortRows(result.Rows, keys)
+		sortRows(result.Rows, keys)
 	}
 	return result, nil
 }

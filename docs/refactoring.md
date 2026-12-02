@@ -35,14 +35,29 @@ benchstat before.txt after.txt
 
 The baseline `alloc_objects` profile pointed to regexp replacements, formatting, regexp submatches, and eager metadata. The final render-only profile pointed primarily to go-pretty's color escaping, rendering, and alignment. The local typed-cell conversion accounted for about 3% of sampled allocations. Do not remove defensive row copies, pool returned values, or replace the terminal renderer on this evidence alone.
 
-## Remaining findings and execution phases
+## Writer and projection follow-up
 
-These are follow-up candidates, not required to land this pass. Benchmark before making any memory claim; keep behavior fixes, policy changes, and mechanical moves separate.
+Baseline: `ce7047e`. JSONL, JSON, and HTML now stream to checked file buffers. CSV reuses its record slice. XLSX uses Excelize's row writer while preserving worksheet order, text cells, widths, header styles, filters, and frozen panes; Excelize may spill large worksheet streams to temporary files. Export still projects the input up front and writes to the requested path non-atomically.
+
+End-to-end [file benchmarks](../table_bench_test.go) use four columns and run at 1,000 and 10,000 rows. The table shows 10,000-row means across eight serial samples per version, with Go 1.26.11 on Linux/amd64, `-cpu=1`, and `-benchtime=100ms`. Run the same command as above with `-bench '^BenchmarkFile$'` and the same benchmark source in both trees.
+
+| Format | MB/op before -> after | Allocs/op before -> after |
+| --- | ---: | ---: |
+| CSV | 1.61 -> 0.97 | 40,013 -> 30,014 |
+| HTML | 6.74 -> 1.86 | 40,043 -> 40,014 |
+| JSON | 10.64 -> 3.90 | 140,041 -> 130,030 |
+| JSONL | 12.96 -> 3.86 | 150,052 -> 120,020 |
+| XLSX | 73.33 -> 17.74 | 653,416 -> 383,518 |
+
+A separate 30,000-row run sampled Go's `/memory/classes/heap/objects:bytes` on a 100 microsecond ticker at `GOMAXPROCS=2`, subtracting the post-GC fixture baseline. Median sampled peaks across five writes fell from 32.3 to 10.2 MB for JSONL and from 98.0 to 30.3 MB for XLSX. This estimates peak heap occupancy, including uncollected garbage; it is not exact peak live heap or process RSS.
+
+On the existing 1,000-row benchmarks, plain GUI projection went from 9,001 to 7,000 allocations and about 220 to 132 KB/op, styled GUI from 11,003 to 7,004 and about 397 to 312 KB/op, and the sort view from 2,043 to 1,043 and about 197 to 174 KB/op. GUI reads rectangular, all-visible input directly when there is no callback, then copies it into owned output. GUI matrices and projected view rows use capacity-limited row slices in shared backing allocations; retaining a single row can retain its matrix. The view sorts its owned row slice in place. No renderer change was made.
+
+## Remaining findings
 
 | Phase | Scope and first action | Exit check |
 | --- | --- | --- |
-| A / File writer memory | [JSON/JSONL](../export/json.go) and [HTML](../export/html.go) build complete documents. Profile end-to-end writes and peak live heap first, including large and multi-table input. Consider streaming JSONL or HTML only if the drop is material. XLSX uses its own workbook model; measure it separately. | Byte comparison for supported encodings, multi-table order, and failure-path tests. Confirm any change to partial output or when an existing file is truncated before implementation. |
-| B / Projection at scale | [GUI inference](../guimodel/inference.go) still makes several passes over cells. Profile wide tables with typed values, sparse metadata, and callbacks. Only reuse cached display text where the old inference uses it; numeric sort values and display overrides are not the same input. Consider compact row allocation only with retention and append-isolation tests. | Benchmark small, typical, and large inputs; preserve nil/ragged rows, tone callbacks, links, footer widths, ownership, and v1 byte parity. |
+| Projection at scale | File export still materializes full projected data; GUI inference still scans column values. Profile wide, sparse, multi-table, and multi-format workloads before considering lazy projection or inference caching. | Show a material improvement without duplicating projection across formats or changing formatting, callbacks, row ownership, or wire output. |
 | C / Format option mapping | [Cobra binding](../cobraflags/flags.go) and [export dispatch](../export/export.go) both map format names to option fields. Keep the two small switches until there is a good shared owner that does not expand public API just to eliminate duplication. | Any consolidation must keep existing Cobra bindings, API definitions, and unsupported-format behavior. |
 | D / Terminal memory, only if needed | Profile plain and styled workloads separately. The current styled benchmark is dominated by go-pretty. Keep [compatibility translation](../compat/compat.go) separate from terminal output styling: it accepts a subset of colors rather than being a reverse mapping. Keep [sink snapshots](../output/output.go) and lazy view callbacks as required ownership boundaries. | A material heap reduction on representative workloads, unchanged ANSI goldens and width/wrapping behavior, unchanged row ownership, and no render slowdown in repeated interleaved samples. |
 

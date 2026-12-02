@@ -1,9 +1,9 @@
 package export
 
 import (
+	"bufio"
 	"fmt"
 	"html"
-	"os"
 	"strings"
 
 	"github.com/otuschhoff/tblx"
@@ -32,29 +32,43 @@ func writeHTML(path string, tables []Data, baseName string, theme HTMLTheme) err
 	if len(tables) > 0 && strings.TrimSpace(tables[0].Title) != "" {
 		title = tables[0].Title
 	}
-	var document strings.Builder
-	document.WriteString("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n")
-	document.WriteString("<title>" + html.EscapeString(strings.ReplaceAll(title, "\n", " ")) + "</title><style>" + theme.CSS + "</style></head><body>\n")
-	for _, data := range tables {
-		if strings.TrimSpace(data.Title) != "" {
-			document.WriteString("<h1>" + html.EscapeString(data.Title) + "</h1>\n")
-		}
-		document.WriteString("<table><thead><tr>")
-		for index, header := range data.Headers {
-			document.WriteString("<th" + htmlCellClass(data, index) + ">" + html.EscapeString(header) + "</th>")
-		}
-		document.WriteString("</tr></thead><tbody>\n")
-		for _, row := range data.RawRows {
-			document.WriteString("<tr>")
-			for index := range data.Headers {
-				document.WriteString("<td" + htmlCellClass(data, index) + ">" + tblx.ANSIToHTML(cell(row, index)) + "</td>")
+	err := writeBufferedExport(path, func(writer *bufio.Writer) error {
+		var writeErr error
+		write := func(parts ...string) {
+			for _, part := range parts {
+				if writeErr != nil {
+					return
+				}
+				_, writeErr = writer.WriteString(part)
 			}
-			document.WriteString("</tr>\n")
 		}
-		document.WriteString("</tbody></table>\n")
-	}
-	document.WriteString("</body></html>\n")
-	if err := os.WriteFile(path, []byte(document.String()), exportFileMode); err != nil {
+		write("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n")
+		write("<title>", html.EscapeString(strings.ReplaceAll(title, "\n", " ")), "</title><style>", theme.CSS, "</style></head><body>\n")
+		for _, data := range tables {
+			if strings.TrimSpace(data.Title) != "" {
+				write("<h1>", html.EscapeString(data.Title), "</h1>\n")
+			}
+			write("<table><thead><tr>")
+			for index, header := range data.Headers {
+				write("<th", htmlCellClass(data, index), ">", html.EscapeString(header), "</th>")
+			}
+			write("</tr></thead><tbody>\n")
+			for _, row := range data.RawRows {
+				write("<tr>")
+				for index := range data.Headers {
+					write("<td", htmlCellClass(data, index), ">", tblx.ANSIToHTML(cell(row, index)), "</td>")
+				}
+				if writeErr != nil {
+					return writeErr
+				}
+				write("</tr>\n")
+			}
+			write("</tbody></table>\n")
+		}
+		write("</body></html>\n")
+		return writeErr
+	})
+	if err != nil {
 		return fmt.Errorf("write HTML export %q: %w", path, err)
 	}
 	return nil
