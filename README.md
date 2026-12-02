@@ -40,6 +40,12 @@ columns := []tblx.Column{
 }
 ```
 
+## View Sorting
+
+For each ascending sort key, `ApplyView` puts numbers first (including recognized units and percentages), then text, then missing cells. Text is compared after trimming spaces and ignoring case. Absent cells, nil row entries, blank text, and a lone `-` count as missing; numeric zero does not. Sorting uses `Cell.Value` when present and ignores ANSI styling.
+
+Descending reverses the order for that key. Later keys break ties, and rows tied on every key retain their input order. The first separator and all rows after it stay in place; the footer is not sorted.
+
 ## Styling And Compatibility
 
 New styled cells should use `Cell{Tone: ...}` instead of embedding ANSI escape sequences. The CLI maps tones to the existing colors, exports use clean display text, and the GUI projection carries explicit cell tones. ANSI-bearing strings remain supported so callers can migrate incrementally.

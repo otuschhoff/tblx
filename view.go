@@ -1,6 +1,7 @@
 package tblx
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"sort"
@@ -234,19 +235,41 @@ func rowCell(row Row, index int) string {
 	}
 	return StripANSI(cellText(row[index]))
 }
-func compareCells(left, right string) int {
-	leftValue, leftOK := ParseCellNumber(left)
-	rightValue, rightOK := ParseCellNumber(right)
-	if leftOK && rightOK {
-		if leftValue < rightValue {
-			return -1
-		}
-		if leftValue > rightValue {
-			return 1
-		}
-		return 0
+
+type sortClass int
+
+const (
+	sortNumber sortClass = iota
+	sortText
+	sortMissing
+)
+
+type sortCell struct {
+	class  sortClass
+	number float64
+	text   string
+}
+
+func classifySortCell(value string) sortCell {
+	text := strings.ToLower(strings.TrimSpace(value))
+	if text == "" || text == "-" {
+		return sortCell{class: sortMissing}
 	}
-	return strings.Compare(strings.ToLower(strings.TrimSpace(left)), strings.ToLower(strings.TrimSpace(right)))
+	if number, ok := parseNormalizedCellNumber(text); ok {
+		return sortCell{class: sortNumber, number: number}
+	}
+	return sortCell{class: sortText, text: text}
+}
+
+func compareCells(left, right string) int {
+	leftCell, rightCell := classifySortCell(left), classifySortCell(right)
+	if order := cmp.Compare(leftCell.class, rightCell.class); order != 0 {
+		return order
+	}
+	if leftCell.class == sortNumber {
+		return cmp.Compare(leftCell.number, rightCell.number)
+	}
+	return strings.Compare(leftCell.text, rightCell.text)
 }
 func sortRows(rows []Row, keys []sortKey) []Row {
 	if len(keys) == 0 {
@@ -284,7 +307,11 @@ func ParseCellNumber(value string) (float64, bool) {
 	if trimmed == "" || trimmed == "-" {
 		return 0, true
 	}
-	match := cellNumberPattern.FindStringSubmatch(trimmed)
+	return parseNormalizedCellNumber(trimmed)
+}
+
+func parseNormalizedCellNumber(value string) (float64, bool) {
+	match := cellNumberPattern.FindStringSubmatch(value)
 	if match == nil {
 		return 0, false
 	}

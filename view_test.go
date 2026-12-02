@@ -2,6 +2,7 @@ package tblx
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -38,6 +39,91 @@ func TestApplyViewPreservesRowsAfterSeparator(t *testing.T) {
 		t.Fatalf("rows = %v", result.Rows)
 	}
 }
+
+func TestCompareCellsDefinesConsistentOrder(t *testing.T) {
+	if compareCells("2", "10") >= 0 || compareCells("10", "1a") >= 0 || compareCells("2", "1a") >= 0 {
+		t.Fatal("expected 2 < 10 < 1a")
+	}
+	values := []string{"-1", "0", "2", "10", "1a", "02", "1 KiB", "1024 B", " a ", "A", "z", "", "  ", " - "}
+	for _, left := range values {
+		for _, middle := range values {
+			comparison := compareCells(left, middle)
+			if comparison != -compareCells(middle, left) {
+				t.Fatalf("comparison is asymmetric for %q and %q", left, middle)
+			}
+			for _, right := range values {
+				if comparison <= 0 && compareCells(middle, right) <= 0 && compareCells(left, right) > 0 {
+					t.Fatalf("ordering is not transitive for %q, %q, %q", left, middle, right)
+				}
+			}
+		}
+	}
+}
+
+func TestApplyViewSortsMixedCellsWithStableMultikeyTies(t *testing.T) {
+	model := Table{
+		Columns: TextColumns("ID", "PRIORITY", "VALUE"),
+		Rows: []Row{
+			{"ragged", 2},
+			{"text-z", 1, "Z"},
+			{"unit", 1, "1 KiB"},
+			{"two-first", 2, Cell{Value: 2, Text: "two"}},
+			{"text-1a", 1, "1a"},
+			{"dash", 1, " - "},
+			{"ten", 1, "10"},
+			{"two-priority", 1, "2"},
+			{"two-second", 2, Grey("02")},
+			{"zero", 1, 0},
+			{"nil", 2, nil},
+			{"blank", 1, "  "},
+			SeparatorRow(), {"after-first", 1, 3}, {"after-second", 1, 1},
+		},
+		Footer: Row{"TOTAL"},
+	}
+	for _, test := range []struct {
+		direction string
+		want      []string
+	}{
+		{direction: "asc", want: []string{
+			"zero", "two-priority", "two-first", "two-second", "ten", "unit", "text-1a", "text-z", "dash", "blank", "ragged", "nil",
+		}},
+		{direction: "desc", want: []string{
+			"dash", "blank", "ragged", "nil", "text-z", "text-1a", "unit", "ten", "two-priority", "two-first", "two-second", "zero",
+		}},
+	} {
+		t.Run(test.direction, func(t *testing.T) {
+			got, err := model.ApplyView(ViewOptions{Sort: []string{"value:" + test.direction, "priority:asc"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ids []string
+			for _, row := range got.Rows[:len(test.want)] {
+				ids = append(ids, cellText(row[0]))
+			}
+			if !slices.Equal(ids, test.want) {
+				t.Errorf("sorted IDs = %v, want %v", ids, test.want)
+			}
+			if !reflect.DeepEqual(got.Rows[len(test.want):], model.Rows[len(test.want):]) {
+				t.Errorf("separator and trailing rows changed: %v", got.Rows[len(test.want):])
+			}
+			if got.Footer[0] != "TOTAL" || model.Rows[0][0] != "ragged" {
+				t.Fatalf("footer or input changed: %v / %v", got.Footer, model.Rows[0])
+			}
+		})
+	}
+}
+func TestApplyViewTextSortPreservesNormalizedTies(t *testing.T) {
+	model := Table{Columns: TextColumns("VALUE"), Rows: []Row{{" beta "}, {"ALPHA"}, {" alpha "}, {"z"}}}
+	got, err := model.ApplyView(ViewOptions{Sort: []string{"value:asc"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Row{{"ALPHA"}, {" alpha "}, {" beta "}, {"z"}}
+	if !reflect.DeepEqual(got.Rows, want) {
+		t.Fatalf("rows = %v, want %v", got.Rows, want)
+	}
+}
+
 func TestApplyViewPreservesRowToneColumnIndexes(t *testing.T) {
 	model := Table{Columns: TextColumns("NAME", "STATE", "VALUE"), Rows: []Row{{"alpha", "off", "1"}}, RowTone: func(row Row) Tone {
 		if len(row) > 1 && row[1] == "off" {
@@ -66,7 +152,7 @@ func TestApplyViewErrorsAndNumericParsing(t *testing.T) {
 	if len(viewed.Columns) != len(fixed.Columns)-1 {
 		t.Fatalf("hidden fixed-layout columns = %d", len(viewed.Columns))
 	}
-	for input, want := range map[string]float64{"1,234": 1234, "50 %": 50, "1.5 TB": 1.5 * (1 << 40), "4 KiB": 4096} {
+	for input, want := range map[string]float64{"1,234": 1234, "50 %": 50, "1.5 TB": 1.5 * (1 << 40), "4 KiB": 4096, " ": 0, " - ": 0} {
 		got, ok := ParseCellNumber(input)
 		if !ok || got != want {
 			t.Errorf("ParseCellNumber(%q) = %v,%v", input, got, ok)
