@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf16"
 
 	"github.com/otuschhoff/tblx"
 	"github.com/xuri/excelize/v2"
@@ -503,18 +505,44 @@ func effectiveAlign(column tblx.Column) tblx.Align {
 }
 
 func SheetName(title string) string {
-	name := strings.TrimSpace(strings.SplitN(title, "\n", 2)[0])
-	for _, invalid := range []string{"\\", "/", "?", "*", "[", "]", ":"} {
-		name = strings.ReplaceAll(name, invalid, " ")
-	}
-	name = strings.TrimSpace(name)
+	name, _, _ := strings.Cut(title, "\n")
+	name = strings.Map(func(character rune) rune {
+		if strings.ContainsRune(":\\/?*[]", character) || unicode.IsControl(character) || character == '\ufffe' || character == '\uffff' {
+			return ' '
+		}
+		return character
+	}, name)
+	name = trimSheetName(limitSheetName(trimSheetName(name), excelize.MaxSheetNameLength))
 	if name == "" {
-		name = "Report"
-	}
-	if len(name) > 31 {
-		name = strings.TrimSpace(name[:31])
+		return "Report"
 	}
 	return name
+}
+
+func trimSheetName(name string) string {
+	return strings.TrimFunc(name, func(character rune) bool {
+		return character == '\'' || unicode.IsSpace(character)
+	})
+}
+
+func limitSheetName(name string, units int) string {
+	for index, character := range name {
+		units -= utf16.RuneLen(character)
+		if units < 0 {
+			return name[:index]
+		}
+	}
+	return name
+}
+
+func foldSheetName(name string) string {
+	return strings.Map(func(character rune) rune {
+		folded := character
+		for next := unicode.SimpleFold(character); next != character; next = unicode.SimpleFold(next) {
+			folded = min(folded, next)
+		}
+		return folded
+	}, name)
 }
 
 func uniqueSheetName(used map[string]int, data Data, index int) string {
@@ -522,15 +550,21 @@ func uniqueSheetName(used map[string]int, data Data, index int) string {
 	if name == "Report" {
 		name = fmt.Sprintf("Table %d", index+1)
 	}
-	used[name]++
-	if used[name] > 1 {
-		suffix := fmt.Sprintf(" %d", used[name])
-		if len(name)+len(suffix) > 31 {
-			name = strings.TrimSpace(name[:31-len(suffix)])
-		}
-		name += suffix
+	base := foldSheetName(name)
+	if used[base] == 0 {
+		used[base] = 2
+		return name
 	}
-	return name
+	for number := used[base]; ; number++ {
+		suffix := fmt.Sprintf(" %d", number)
+		candidate := strings.TrimSpace(limitSheetName(name, excelize.MaxSheetNameLength-len(suffix))) + suffix
+		key := foldSheetName(candidate)
+		if used[key] == 0 {
+			used[key] = 2
+			used[base] = number + 1
+			return candidate
+		}
+	}
 }
 
 func writeXLSX(path string, tables []Data) error {
@@ -540,7 +574,7 @@ func writeXLSX(path string, tables []Data) error {
 	if err != nil {
 		return fmt.Errorf("create XLSX header style: %w", err)
 	}
-	used := make(map[string]int)
+	used := map[string]int{foldSheetName("History"): 2}
 	for index, data := range tables {
 		sheet := uniqueSheetName(used, data, index)
 		if index == 0 {

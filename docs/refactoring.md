@@ -15,7 +15,11 @@ The listed fixes for those notices require Go 1.26. Recheck them when the Go flo
 
 **Phase 1a / E1 completed 2026-12-02.** A shared allocator preserves visible explicit keys first and gives later collisions deterministic suffixes. JSON and JSONL retain each column value, and GUI graph references use the resolved keys. Multi-table JSONL reserves its `_table` metadata key. Regression tests compare repeated JSON and JSONL output and cover explicit/generated collisions, hidden columns, malformed UTF-8, and GUI graph sources. Grouped JSON uses a separate table-title namespace; repeated table titles can still overwrite a group and should be handled separately from column keys.
 
-**Next: Phase 1b / E2**, XLSX worksheet name uniqueness.
+**Phase 1b / E2 completed 2026-12-02.** XLSX names are cleaned and truncated to 31 UTF-16 code units without splitting a character. The allocator checks final names with Unicode case folding and gives each collision a suffix that fits within the limit. Workbook round trips verify all sheets and their contents, including pre-suffixed titles, case variants, supplementary characters, truncation collisions, and cleaned or reserved names.
+
+The Go minimum is now 1.26.0, and CI uses the Go 1.26 patch line. Stable Excelize `v2.11.1`, `x/net` `v0.62.0`, and `x/crypto` `v0.59.0` are selected. The follow-up scan on Go 1.26.11 reported no vulnerabilities at any level, closing the 13 notices deferred in Phase 0. Go 1.26.0 vet and shuffled tests, Go 1.26.11 race tests and changed-line lint, module verification, and GUI generation checks passed.
+
+**Next: Phase 1c / V1**, mixed-type view sorting.
 
 ## Findings in priority order
 
@@ -35,7 +39,7 @@ The listed fixes for those notices require Go 1.26. Recheck them when the Go flo
 | T1 | P2 | [Generator](../guimodel/internal/generate/main.go#L89) assumes the schema has a non-nil `version` property. A struct/tag change can turn generation into a panic. [Generated-artifact tests](../guimodel/generate_test.go#L10) check the existing contract; add a descriptive failure for a missing property and exercise payload/schema agreement. Consider reducing repeated enum definitions only after v1 parity is pinned. |
 | M1 | P3 | [Export implementation](../export/export.go), [kind inference](../guimodel/payload.go#L273), and [dependency helper](../internal/deptest/deptest.go#L16) combine multiple responsibilities. Split by existing responsibilities within their packages once behavior is pinned. Remove the unused `Data` argument to `cell`; simplify the test dependency helper and avoid repeated `go list` work where it is redundant. Keep dependency-closure checks rather than duplicating their allowlists in `depguard`. |
 | M2 | P3 | Public package comments and API contracts are sparse; [README](../README.md) already documents intended ownership. Add godoc for zero values, errors, mutation/ownership, lossy GUI conversion, and the [view forwarding API](../view/view.go). Avoid API removals just to eliminate duplication. Convert unchecked assertions to explicit test failures and prioritize behavioral coverage over global percentages. |
-| C1 | P3 | [CI](../.github/workflows/ci.yml#L15) tests Go 1.25 but uses `latest` for lint and scanning. Pin compatible analyzer versions and keep the optional report out of the required checks. Stock lint and the dependency scan are currently red against this baseline; do not make those results silently pass by dropping rules or advisories. |
+| C1 | P3 | [CI](../.github/workflows/ci.yml#L15) uses `latest` for lint and scanning. Pin compatible analyzer versions and keep the optional report out of the required checks. The original audit had stock lint and dependency findings; do not make those checks silently pass by dropping rules or advisories. |
 
 ## Tooling baseline
 
@@ -80,7 +84,7 @@ GOTOOLCHAIN=go1.26.11 "$audit_dir/golangci-lint-report" run -c .golangci-report.
 GOTOOLCHAIN=go1.26.11 govulncheck -show verbose ./...
 go vet ./...
 go test -count=1 -shuffle=on -race -cover ./...
-GOTOOLCHAIN=go1.25.0 go test ./...
+GOTOOLCHAIN=go1.26.0 go test ./...
 go mod tidy -diff
 ```
 
@@ -100,6 +104,6 @@ Start each task from a known baseline. Work on one task ID at a time and specify
 | 2a / G1, T1 | In `guimodel`, add table-driven schema checks for zero rows/columns, unknown enums, hidden/reordered graph sources, row tone and link matrices, and explicit versus inferred alignment. Add a generator guard in a separate patch. Agree on v1 fallbacks before implementation. | `go test ./guimodel/...`; run generation and verify both tracked artifacts are unchanged unless a contract change was explicitly approved. |
 | 2b / O2, V2, E4 | Three independent contract tasks. Start with nested/out-of-order sink registration, then retained-row ownership/callback cases, then filesystem, writer/close, and trusted input policies. Decide contracts before changing defaults. Use temp directories and injected writers in tests. | `go test -race . ./view ./output ./export`; confirm unchanged CSV/HTML/XLSX behavior for existing default options and document any approved changes. |
 | 3 / A1, M1 | Characterize ANSI parity, formatting of nil/ragged/typed cells, and graph bounds. Consolidate pure implementation behind existing public wrappers only where parity is demonstrated. Then extract export orchestration from format-specific code inside `export`, and simplify generator/dependency-test helpers separately. | `go test ./...`; golden output and dependency closures unchanged; use a focused benchmark only if a hot path or allocation strategy changes. |
-| 4 / M2, C1 | Separate formatting-only (`golangci-lint fmt ./...`), test/error cleanup, public docs, and CI pinning. Recheck advisory diagnostics after earlier fixes; leave evidence for justified exceptions. If earlier adoption is needed, use explicit diff-only lint in CI temporarily, with a removal condition when the stock profile reaches zero. Keep security scan visible. | Stock lint zero; optional profile has no unexplained remaining warnings; Go 1.25 and normal CI toolchain pass vet/tests; race, generator and scan results recorded. |
+| 4 / M2, C1 | Separate formatting-only (`golangci-lint fmt ./...`), test/error cleanup, public docs, and CI pinning. Recheck advisory diagnostics after earlier fixes; leave evidence for justified exceptions. If earlier adoption is needed, use explicit diff-only lint in CI temporarily, with a removal condition when the stock profile reaches zero. Keep security scan visible. | Stock lint zero; optional profile has no unexplained remaining warnings; minimum Go version and normal CI toolchain pass vet/tests; race, generator and scan results recorded. |
 
 For any phase that touches the GUI contract, run `go generate ./guimodel` followed by `git diff --exit-code -- guimodel/schema/payload.v1.schema.json guimodel/ts/types.ts` separately. For any phase that changes production behavior, run focused tests first, then `go vet ./...`, `go test -count=1 -shuffle=on ./...`, and `git diff --check`. Compare lint with the baseline until the full gate is green; don't conflate an existing warning with a new regression.

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -274,5 +275,72 @@ func TestWriteAllXLSXPreservesSheetOrderAndContents(t *testing.T) {
 		if !reflect.DeepEqual(rows, wantRows[index]) {
 			t.Errorf("%s rows = %q, want %q", model.Title, rows, wantRows[index])
 		}
+	}
+}
+
+func TestWriteAllXLSXDisambiguatesWorksheetNames(t *testing.T) {
+	t.Parallel()
+	longBMP := strings.Repeat("\u754c", 31)
+	emoji := "\U0001F600"
+	longSupplementary := strings.Repeat(emoji, 15)
+	for _, test := range []struct {
+		name   string
+		titles []string
+		sheets []string
+	}{
+		{
+			name:   "suffix and case collisions",
+			titles: []string{"Data", "Data 2", "Data", "DATA", "Data 3"},
+			sheets: []string{"Data", "Data 2", "Data 3", "DATA 4", "Data 3 2"},
+		},
+		{
+			name:   "Unicode folding",
+			titles: []string{"\u03a3", "\u03c2", "\u03c3"},
+			sheets: []string{"\u03a3", "\u03c2 2", "\u03c3 3"},
+		},
+		{
+			name:   "BMP truncation and suffix collision",
+			titles: []string{longBMP + "left", strings.Repeat("\u754c", 29) + " 2", longBMP + "right"},
+			sheets: []string{longBMP, strings.Repeat("\u754c", 29) + " 2", strings.Repeat("\u754c", 29) + " 3"},
+		},
+		{
+			name:   "supplementary characters use two units",
+			titles: []string{longSupplementary + "AB", longSupplementary + "AC"},
+			sheets: []string{longSupplementary + "A", strings.Repeat(emoji, 14) + " 2"},
+		},
+		{
+			name:   "sanitized and fallback names",
+			titles: []string{"Table 2", "[]", "'Area/Zone'\nignored", "area zone", "a\x00b", "History"},
+			sheets: []string{"Table 2", "Table 2 2", "Area Zone", "area zone 2", "a b", "History 2"},
+		},
+		{
+			name:   "truncation exposes an edge apostrophe",
+			titles: []string{strings.Repeat("a", 30) + "'z"},
+			sheets: []string{strings.Repeat("a", 30)},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "tables.xlsx")
+			models := make([]tblx.Table, len(test.titles))
+			for index, title := range test.titles {
+				models[index] = tblx.Table{
+					Title: title, Columns: tblx.TextColumns("VALUE"), Rows: []tblx.Row{{index}},
+				}
+			}
+			if err := WriteAll(models, Options{XLSX: path}); err != nil {
+				t.Fatal(err)
+			}
+			workbook := openTestWorkbook(t, path)
+			if got := workbook.GetSheetList(); !slices.Equal(got, test.sheets) {
+				t.Fatalf("sheets = %q, want %q", got, test.sheets)
+			}
+			for index, sheet := range test.sheets {
+				rows, err := workbook.GetRows(sheet)
+				want := [][]string{{"VALUE"}, {strconv.Itoa(index)}}
+				if err != nil || !reflect.DeepEqual(rows, want) {
+					t.Errorf("sheet %q rows = %q, want %q (err: %v)", sheet, rows, want, err)
+				}
+			}
+		})
 	}
 }

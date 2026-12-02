@@ -2,6 +2,8 @@
 
 `tblx` provides a renderer-neutral `Table` for terminal rendering, GUI projection, exports, and view operations.
 
+Requires Go 1.26 or later.
+
 ## Packages
 
 - `tblx` owns the model, view operations, and ANSI-compatible color helpers. Its dependency closure is standard-library-only.
@@ -49,6 +51,8 @@ The root API accepts native `Table` and `Row` values. Callers still using go-pre
 JSON, JSONL, and GUI payloads assign one unique, case-sensitive key to each visible column. Explicit keys are reserved first. If several columns specify the same key, the first keeps it and later columns receive the first available suffix (`_2`, `_3`, and so on). Generated keys are assigned afterward, from left to right, using the normalized header or `column_N` for an empty result. Invalid UTF-8 in explicit keys is replaced before allocating suffixes. Hidden columns do not reserve keys.
 
 An explicit GUI graph source names a resolved column key. An implicit source uses the preceding visible column's resolved key. Multi-table JSONL reserves `_table` for the table label and gives a column using that key an available suffixed key; single-table JSONL, JSON, and GUI payloads do not reserve it.
+
+XLSX exports keep one worksheet per table, in input order. Sheet names use the first line of the title, are cleaned and limited to 31 UTF-16 code units, and receive a numeric suffix when the final name would collide case-insensitively or use the reserved name `History`. The resulting name is always within the same limit, including its suffix.
 
 ## Code Quality
 
