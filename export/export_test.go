@@ -48,10 +48,15 @@ func TestDataForNormalizesANSISeparatorsKeysAndHiddenColumns(t *testing.T) {
 }
 
 func TestDataForUsesCellDisplayText(t *testing.T) {
-	model := tblx.Table{Columns: tblx.TextColumns("VALUE"), Rows: []tblx.Row{{tblx.Cell{Value: 42, Text: "forty-two"}}, {nil}}}
+	model := tblx.Table{Columns: tblx.TextColumns("VALUE", "EXTRA"), Rows: []tblx.Row{
+		{tblx.Cell{Value: 42, Text: "forty-two", Tone: tblx.ToneWarning}}, {nil}, nil,
+	}}
 	data := DataFor(model)
-	if got := data.Rows; !reflect.DeepEqual(got, [][]string{{"forty-two"}, {""}}) {
+	if got := data.Rows; !reflect.DeepEqual(got, [][]string{{"forty-two", ""}, {"", ""}, {"", ""}}) {
 		t.Fatalf("display rows = %#v", got)
+	}
+	if got := data.RawRows; !reflect.DeepEqual(got, [][]string{{tblx.Yellow("forty-two"), ""}, {"<nil>", ""}, {"", ""}}) {
+		t.Fatalf("raw rows = %#v", got)
 	}
 }
 

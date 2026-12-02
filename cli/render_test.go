@@ -65,6 +65,21 @@ func TestRenderCellStyles(t *testing.T) {
 	}
 }
 
+func TestDisplayRowPreservesNilRaggedAndTypedValues(t *testing.T) {
+	if got := displayRow(nil); got != nil {
+		t.Fatalf("nil row = %#v", got)
+	}
+	row := tblx.Row{nil, 42, tblx.Cell{Value: 12, Text: "shown", Bold: true, Underline: true, Tone: tblx.ToneWarning}}
+	want := table.Row{nil, 42, tblx.Yellow(tblx.ANSIUnderline + tblx.Bold("shown") + tblx.ANSIReset)}
+	if got := displayRow(row); !reflect.DeepEqual(got, want) {
+		t.Errorf("display row = %#v, want %#v", got, want)
+	}
+	model := tblx.Table{Columns: tblx.TextColumns("A", "B", "C", "D"), Rows: []tblx.Row{row, {"\x1b[31mx\x1b[2J"}}}
+	if got := Render(model, Options{}); strings.Contains(got, "\x1b[31m") || !strings.Contains(got, "x\x1b[2J") {
+		t.Errorf("color-disabled render did not limit stripping to SGR: %q", got)
+	}
+}
+
 func TestRenderToMatchesRenderAndSkipsEmpty(t *testing.T) {
 	model := tblx.Table{Columns: tblx.TextColumns("A"), Rows: []tblx.Row{{"1"}}}
 	var output bytes.Buffer

@@ -8,6 +8,7 @@ import (
 	"github.com/jedib0t/go-pretty/v6/text"
 	"github.com/otuschhoff/tblx"
 	"github.com/otuschhoff/tblx/ansi"
+	"github.com/otuschhoff/tblx/internal/sgr"
 )
 
 type Options struct {
@@ -158,29 +159,7 @@ func displayCell(value any) any {
 	if !ok {
 		return value
 	}
-	textValue := cell.TextValue()
-	if cell.Bold {
-		textValue = tblx.Bold(textValue)
-	}
-	if cell.Underline {
-		textValue = tblx.ANSIUnderline + textValue + tblx.ANSIReset
-	}
-	switch cell.Tone {
-	case tblx.ToneMuted:
-		return tblx.Grey(textValue)
-	case tblx.ToneEmphasis:
-		return tblx.Bold(textValue)
-	case tblx.ToneInfo:
-		return tblx.Cyan(textValue)
-	case tblx.ToneSuccess:
-		return tblx.Green(textValue)
-	case tblx.ToneWarning:
-		return tblx.Yellow(textValue)
-	case tblx.ToneCritical:
-		return tblx.Red(textValue)
-	default:
-		return textValue
-	}
+	return sgr.Decorate(cell.TextValue(), string(cell.Tone), cell.Bold, cell.Underline)
 }
 
 func toneColors(tone tblx.Tone) text.Colors {

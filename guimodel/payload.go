@@ -2,7 +2,6 @@
 package guimodel
 
 import (
-	"fmt"
 	"math"
 	"strings"
 
@@ -330,71 +329,4 @@ func payloadRow(values []string, tones [][]Tone, links [][]string, rowIndex int)
 		}
 	}
 	return row
-}
-
-func inferKind(model tblx.Table, index int, column tblx.Column) Kind {
-	if column.Graph != nil || column.CLI.WidthMin > 0 && column.CLI.WidthMin == column.CLI.WidthMax {
-		return KindGraph
-	}
-	if !model.ColumnIsNumeric(index) {
-		statusCount, totalPopulated := 0, 0
-		for _, row := range model.Rows {
-			if index >= len(row) {
-				continue
-			}
-			cell := strings.ToUpper(strings.TrimSpace(tblx.StripANSI(cellText(row[index]))))
-			if cell == "" || cell == "-" {
-				continue
-			}
-			totalPopulated++
-			switch cell {
-			case "OK", "MISMATCH", "WARN", "WARNING", "ERROR", "NO LDAP", "NO CACHE", "OFF", "ON", "FAIL", "SUCCESS":
-				statusCount++
-			}
-		}
-		if totalPopulated > 0 && statusCount*2 >= totalPopulated {
-			return KindStatus
-		}
-		return KindText
-	}
-	percentCount, bytesCount, numberCount := 0, 0, 0
-	for _, row := range model.Rows {
-		if index >= len(row) {
-			continue
-		}
-		cell := strings.ToLower(strings.TrimSpace(tblx.StripANSI(cellText(row[index]))))
-		if cell == "" || cell == "-" {
-			continue
-		}
-		if strings.HasSuffix(cell, "%") {
-			percentCount++
-		} else if hasBytesSuffix(cell) {
-			bytesCount++
-		} else {
-			numberCount++
-		}
-	}
-	if percentCount > 0 && percentCount >= bytesCount && percentCount >= numberCount {
-		return KindPercent
-	}
-	if bytesCount > 0 && bytesCount >= numberCount {
-		return KindBytes
-	}
-	return KindNumber
-}
-
-func cellText(value any) string {
-	if cell, ok := value.(tblx.Cell); ok {
-		return cell.TextValue()
-	}
-	return fmt.Sprint(value)
-}
-
-func hasBytesSuffix(value string) bool {
-	for _, suffix := range []string{"b", "k", "kb", "kib", "m", "mb", "mib", "g", "gb", "gib", "t", "tb", "tib", "p", "pb", "pib", "e", "eb", "eib"} {
-		if strings.HasSuffix(value, suffix) {
-			return true
-		}
-	}
-	return false
 }

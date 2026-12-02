@@ -88,6 +88,21 @@ func main() {
 }
 
 func generate() (map[string][]byte, error) {
+	schema, err := generateSchema()
+	if err != nil {
+		return nil, err
+	}
+	types, err := generateTypes()
+	if err != nil {
+		return nil, err
+	}
+	return map[string][]byte{
+		"schema/payload.v1.schema.json": schema,
+		"ts/types.ts":                   types,
+	}, nil
+}
+
+func generateSchema() ([]byte, error) {
 	schema, err := jsonschema.For[guimodel.Payload](&jsonschema.ForOptions{TypeSchemas: map[reflect.Type]*jsonschema.Schema{
 		reflect.TypeOf(guimodel.Align("")): enumSchema(alignValues),
 		reflect.TypeOf(guimodel.Kind("")):  enumSchema(kindValues),
@@ -105,8 +120,10 @@ func generate() (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	schemaJSON = append(schemaJSON, '\n')
+	return append(schemaJSON, '\n'), nil
+}
 
+func generateTypes() ([]byte, error) {
 	var types bytes.Buffer
 	tmpl, err := template.New("types").Funcs(template.FuncMap{"union": typeScriptUnion}).Parse(typesTemplate)
 	if err != nil {
@@ -115,10 +132,7 @@ func generate() (map[string][]byte, error) {
 	if err := tmpl.Execute(&types, map[string][]string{"Align": alignValues, "Kind": kindValues, "Tone": toneValues}); err != nil {
 		return nil, err
 	}
-	return map[string][]byte{
-		"schema/payload.v1.schema.json": schemaJSON,
-		"ts/types.ts":                   types.Bytes(),
-	}, nil
+	return types.Bytes(), nil
 }
 
 func setPayloadVersion(schema *jsonschema.Schema) error {

@@ -1,10 +1,12 @@
 package deptest
 
 import (
+	"bytes"
 	"encoding/json"
-	"go/ast"
+	"errors"
 	"go/parser"
 	"go/token"
+	"io"
 	"os"
 	"os/exec"
 	"strconv"
@@ -30,22 +32,17 @@ func AssertExternalImports(t *testing.T, allowed ...string) {
 		if err != nil {
 			t.Fatalf("parse %s: %v", entry.Name(), err)
 		}
-		for _, declaration := range file.Decls {
-			imports, ok := declaration.(*ast.GenDecl)
-			if !ok || imports.Tok != token.IMPORT {
+		for _, item := range file.Imports {
+			path, err := strconv.Unquote(item.Path.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			first, _, _ := strings.Cut(path, "/")
+			if !strings.Contains(first, ".") || path == "github.com/otuschhoff/tblx" || strings.HasPrefix(path, "github.com/otuschhoff/tblx/") {
 				continue
 			}
-			for _, item := range imports.Specs {
-				path, err := strconv.Unquote(item.(*ast.ImportSpec).Path.Value)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if !strings.Contains(strings.SplitN(path, "/", 2)[0], ".") || path == "github.com/otuschhoff/tblx" || strings.HasPrefix(path, "github.com/otuschhoff/tblx/") {
-					continue
-				}
-				if _, ok := allow[path]; !ok {
-					t.Errorf("%s imports disallowed external dependency %q", entry.Name(), path)
-				}
+			if _, ok := allow[path]; !ok {
+				t.Errorf("%s imports disallowed external dependency %q", entry.Name(), path)
 			}
 		}
 	}
@@ -62,16 +59,20 @@ func dependencies(t *testing.T, patterns ...string) map[string]listedPackage {
 	command := exec.Command("go", append([]string{"list", "-deps", "-json"}, patterns...)...)
 	output, err := command.Output()
 	if err != nil {
-		if exitError, ok := err.(*exec.ExitError); ok {
+		if exitError, ok := errors.AsType[*exec.ExitError](err); ok {
 			t.Fatalf("go list %s: %s", strings.Join(patterns, " "), exitError.Stderr)
 		}
 		t.Fatalf("go list %s: %v", strings.Join(patterns, " "), err)
 	}
 	result := make(map[string]listedPackage)
-	decoder := json.NewDecoder(strings.NewReader(string(output)))
-	for decoder.More() {
+	decoder := json.NewDecoder(bytes.NewReader(output))
+	for {
 		var item listedPackage
-		if err := decoder.Decode(&item); err != nil {
+		err := decoder.Decode(&item)
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
 			t.Fatalf("decode go list output for %s: %v", strings.Join(patterns, " "), err)
 		}
 		result[item.ImportPath] = item
@@ -84,12 +85,6 @@ func dependencies(t *testing.T, patterns ...string) map[string]listedPackage {
 func AssertDependencyClosure(t *testing.T, allowedPackages ...string) {
 	t.Helper()
 	current := dependencies(t, ".")
-	command := exec.Command("go", "list", "-f", "{{.ImportPath}}", ".")
-	output, err := command.Output()
-	if err != nil {
-		t.Fatalf("go list current package: %v", err)
-	}
-	currentPath := strings.TrimSpace(string(output))
 	allowed := make(map[string]struct{})
 	if len(allowedPackages) > 0 {
 		for path := range dependencies(t, allowedPackages...) {
@@ -97,7 +92,7 @@ func AssertDependencyClosure(t *testing.T, allowedPackages ...string) {
 		}
 	}
 	for path, item := range current {
-		if item.Standard || path == currentPath {
+		if item.Standard || !item.DepOnly {
 			continue
 		}
 		if _, ok := allowed[path]; !ok {

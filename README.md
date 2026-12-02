@@ -6,7 +6,7 @@ Requires Go 1.26 or later.
 
 ## Packages
 
-- `tblx` owns the model, view operations, and ANSI-compatible color helpers. Its dependency closure is standard-library-only.
+- `tblx` owns the model, view operations, and ANSI-compatible color helpers. It has no third-party dependencies and shares a standard-library-only implementation with `ansi`.
 - `cli` owns terminal rendering and column layout.
 - `export` owns export options, normalized export data, and CSV, JSON, JSONL, HTML, and XLSX writers.
 - `output` owns process-wide sink dispatch and multi-table collection.
@@ -51,6 +51,8 @@ A nonempty view copies column, row, separator, and footer slices. Values referen
 ## Styling And Compatibility
 
 New styled cells should use `Cell{Tone: ...}` instead of embedding ANSI escape sequences. The CLI maps tones to the existing colors, exports use clean display text, and the GUI projection carries explicit cell tones. ANSI-bearing strings remain supported so callers can migrate incrementally.
+
+With `cli.Options.Color` disabled, the CLI strips SGR sequences matched by `ansi.Pattern`. This does not strip arbitrary terminal control sequences and is not a sanitizer for untrusted terminal text.
 
 The root API accepts native `Table` and `Row` values. Callers still using go-pretty can migrate rows with `compat.FromPrettyRows` and row painters with `compat.RowPainterAdapter`. The adapter maps go-pretty colors to the native `Tone` set.
 
