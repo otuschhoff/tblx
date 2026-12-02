@@ -4,6 +4,8 @@ package cellsyntax
 import (
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const binaryUnitBits = 10
@@ -30,10 +32,11 @@ var byteUnits = map[string]float64{
 // IsMissing reports whether normalized display text denotes a missing cell.
 func IsMissing(value string) bool { return value == "" || value == "-" }
 
-// HasByteUnitEnding checks a normalized display value for one of the known byte
+// HasByteUnitEnding checks a display value for one of the known byte
 // suffixes, without requiring the preceding text to be a number.
 func HasByteUnitEnding(value string) bool {
-	return value != "" && byteUnits[value[len(value)-1:]] != 0
+	last, _ := utf8.DecodeLastRuneInString(value)
+	return byteUnits[string(unicode.ToLower(last))] != 0
 }
 
 // ParseNumber parses already trimmed, lower-case display text.

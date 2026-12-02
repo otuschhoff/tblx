@@ -64,6 +64,28 @@ func TestPayloadV1JSONDoesNotExposeLegacyFields(t *testing.T) {
 	}
 }
 
+func TestInferencePreservesUnicodeCaseMapping(t *testing.T) {
+	for _, test := range []struct {
+		text string
+		want bool
+	}{
+		{text: "miSmAtCh", want: true},
+		{text: "m\u0131smatch", want: true},
+		{text: "\u017fuccess", want: true},
+		{text: "o\u212a", want: false},
+		{text: "mismatch!", want: false},
+		{text: "ok\xff", want: false},
+	} {
+		if got := isStatusCell(test.text); got != test.want {
+			t.Errorf("isStatusCell(%q) = %t, want %t", test.text, got, test.want)
+		}
+	}
+	rows := []tblx.Row{{" 1 \u212a "}, {"2 MiB"}, {"3"}}
+	if got := inferNumericKind(rows, 0); got != KindBytes {
+		t.Errorf("inferNumericKind(%q) = %q, want %q", rows, got, KindBytes)
+	}
+}
+
 func TestPayloadForInfersOnlyDefaultKind(t *testing.T) {
 	model := tblx.Table{
 		Columns: []tblx.Column{{Header: "AUTO", Align: tblx.AlignRight}, {Header: "EXPLICIT", Kind: tblx.KindNumber}},

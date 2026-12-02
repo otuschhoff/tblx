@@ -68,6 +68,13 @@ func BenchmarkTableRender(b *testing.B) {
 	}
 }
 
+func BenchmarkTableRenderPlain(b *testing.B) {
+	model := benchmarkTable(false)
+	for b.Loop() {
+		cli.Render(model, cli.Options{})
+	}
+}
+
 func BenchmarkFile(b *testing.B) {
 	for _, count := range []int{1000, 10000} {
 		model := tblx.Table{

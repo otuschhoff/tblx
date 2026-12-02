@@ -24,13 +24,12 @@ func inferTextKind(rows []tblx.Row, index int) Kind {
 		if index >= len(row) {
 			continue
 		}
-		cell := strings.ToUpper(strings.TrimSpace(tblx.StripANSI(cellText(row[index]))))
+		cell := strings.TrimSpace(tblx.StripANSI(cellText(row[index])))
 		if cellsyntax.IsMissing(cell) {
 			continue
 		}
 		totalPopulated++
-		switch cell {
-		case "OK", "MISMATCH", "WARN", "WARNING", "ERROR", "NO LDAP", "NO CACHE", "OFF", "ON", "FAIL", "SUCCESS":
+		if isStatusCell(cell) {
 			statusCount++
 		}
 	}
@@ -40,13 +39,40 @@ func inferTextKind(rows []tblx.Row, index int) Kind {
 	return KindText
 }
 
+func isStatusCell(cell string) bool {
+	var upper [len("MISMATCH")]byte
+	for index := 0; index < len(cell); index++ {
+		character := cell[index]
+		if character >= 0x80 {
+			return isUpperStatus(strings.ToUpper(cell))
+		}
+		if index == len(upper) {
+			return false
+		}
+		if character >= 'a' && character <= 'z' {
+			character -= 'a' - 'A'
+		}
+		upper[index] = character
+	}
+	return isUpperStatus(string(upper[:len(cell)]))
+}
+
+func isUpperStatus(cell string) bool {
+	switch cell {
+	case "OK", "MISMATCH", "WARN", "WARNING", "ERROR", "NO LDAP", "NO CACHE", "OFF", "ON", "FAIL", "SUCCESS":
+		return true
+	default:
+		return false
+	}
+}
+
 func inferNumericKind(rows []tblx.Row, index int) Kind {
 	percentCount, bytesCount, numberCount := 0, 0, 0
 	for _, row := range rows {
 		if index >= len(row) {
 			continue
 		}
-		cell := strings.ToLower(strings.TrimSpace(tblx.StripANSI(cellText(row[index]))))
+		cell := strings.TrimSpace(tblx.StripANSI(cellText(row[index])))
 		if cellsyntax.IsMissing(cell) {
 			continue
 		}

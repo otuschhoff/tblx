@@ -53,6 +53,12 @@ A separate 30,000-row run sampled Go's `/memory/classes/heap/objects:bytes` on a
 
 On the existing 1,000-row benchmarks, plain GUI projection went from 9,001 to 7,000 allocations and about 220 to 132 KB/op, styled GUI from 11,003 to 7,004 and about 397 to 312 KB/op, and the sort view from 2,043 to 1,043 and about 197 to 174 KB/op. GUI reads rectangular, all-visible input directly when there is no callback, then copies it into owned output. GUI matrices and projected view rows use capacity-limited row slices in shared backing allocations; retaining a single row can retain its matrix. The view sorts its owned row slice in place. No renderer change was made.
 
+## Frequently used paths
+
+Against `6f1dc8e`, GUI inference no longer allocates whole case-normalized strings for ASCII statuses or byte-unit checks. It retains Unicode case mapping, ANSI stripping, and missing-cell behavior. On the 1,000-row fixture, eight serial Go 1.26.11 samples per version gave about 129 to 105 KiB/op and 7,000 to 4,000 allocs/op for plain payloads, and 305 to 282 KiB/op and 7,004 to 4,004 allocs/op for styled payloads. Median time improved about 8% and 10%, respectively.
+
+A CLI experiment batched adapter row allocations. It saved about 1,000 allocations per 1,000-row render, less than 1.4% of either CLI fixture, while slightly increasing bytes/op and showing no clear timing improvement. The adapter change was not retained. The benchmarks now cover both styled and color-disabled CLI output. Export was not changed in this pass.
+
 ## Remaining findings
 
 | Phase | Scope and first action | Exit check |
