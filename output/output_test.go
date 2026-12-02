@@ -2,9 +2,11 @@ package output
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"github.com/otuschhoff/tblx"
@@ -87,6 +89,52 @@ func TestSetDefaultSinkRestoreIsIdempotent(t *testing.T) {
 	restoreFirst()
 }
 
+func TestSetDefaultSinkRestoresOutOfOrder(t *testing.T) {
+	base, first, second, third := &recordingSink{}, &recordingSink{}, &recordingSink{}, &recordingSink{}
+	t.Cleanup(SetDefaultSink(base))
+	restoreFirst := SetDefaultSink(first)
+	t.Cleanup(restoreFirst)
+	restoreSecond := SetDefaultSink(second)
+	t.Cleanup(restoreSecond)
+	restoreThird := SetDefaultSink(third)
+	t.Cleanup(restoreThird)
+
+	restoreSecond()
+	if currentSink() != third {
+		t.Error("restoring the middle registration displaced the newest sink")
+	}
+	restoreThird()
+	if currentSink() != first {
+		t.Error("restoring the newest sink did not reveal the surviving registration")
+	}
+	restoreSecond()
+	restoreFirst()
+	if currentSink() != base {
+		t.Error("an already restored sink was revived")
+	}
+}
+
+func TestSetDefaultSinkConcurrentRestores(t *testing.T) {
+	base := &recordingSink{}
+	t.Cleanup(SetDefaultSink(base))
+	restoreFirst := SetDefaultSink(&recordingSink{})
+	restoreDefault := SetDefaultSink(nil)
+	t.Cleanup(restoreFirst)
+	t.Cleanup(restoreDefault)
+	if _, ok := currentSink().(StdoutSink); !ok {
+		t.Fatal("nil registration did not select stdout")
+	}
+	var restores sync.WaitGroup
+	for range 4 {
+		restores.Go(restoreFirst)
+		restores.Go(restoreDefault)
+	}
+	restores.Wait()
+	if currentSink() != base {
+		t.Error("concurrent restores did not reveal the surviving registration")
+	}
+}
+
 func TestDefaultSinkCallback(t *testing.T) {
 	sink := &recordingSink{}
 	restore := SetDefaultSink(sink)
@@ -98,6 +146,47 @@ func TestDefaultSinkCallback(t *testing.T) {
 	}
 	if sink.model.Title != "Interception Test" || len(sink.model.Rows) != 1 || sink.options.BaseName != options.BaseName {
 		t.Fatalf("captured table/options = %#v / %#v", sink.model, sink.options)
+	}
+}
+
+type mutatingSink struct{}
+
+func (mutatingSink) Table(model tblx.Table, _ export.Options) error {
+	model.Rows[0][0] = "sink changed row"
+	return nil
+}
+
+func TestCollectorSnapshotsTableStructureBeforePrinting(t *testing.T) {
+	t.Cleanup(SetDefaultSink(mutatingSink{}))
+	var shared bytes.Buffer
+	model := tblx.Table{
+		Columns: tblx.TextColumns("VALUE"),
+		Rows:    []tblx.Row{{tblx.Cell{Text: "original"}}, tblx.SeparatorRow(), {&shared}},
+		Footer:  tblx.Row{"TOTAL"},
+	}
+	var collector Collector
+	collector.Print(model)
+	model.Columns[0].Header = "changed header"
+	model.Rows[0][0] = "caller changed cell"
+	model.Rows[1][0] = "caller changed separator"
+	model.Rows[2] = tblx.Row{"caller replaced row"}
+	model.Footer[0] = "caller changed footer"
+	shared.WriteString("borrowed value")
+
+	path := filepath.Join(t.TempDir(), "table.json")
+	if err := collector.Export(export.Options{JSON: path}); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []map[string]string
+	if err := json.Unmarshal(encoded, &rows); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 3 || rows[0]["value"] != "original" || rows[1]["value"] != "borrowed value" || rows[2]["value"] != "TOTAL" {
+		t.Errorf("exported rows = %v", rows)
 	}
 }
 

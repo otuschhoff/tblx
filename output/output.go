@@ -3,6 +3,7 @@ package output
 import (
 	"io"
 	"os"
+	"slices"
 	"sync"
 
 	"github.com/otuschhoff/tblx"
@@ -10,6 +11,7 @@ import (
 	"github.com/otuschhoff/tblx/export"
 )
 
+// Sink implementations must synchronize their own state if called concurrently.
 type Sink interface {
 	Table(tblx.Table, export.Options) error
 }
@@ -27,33 +29,39 @@ func (sink StdoutSink) Table(model tblx.Table, options export.Options) error {
 	return export.WriteWithAnnouncements(model, options, writer)
 }
 
-var defaultSinkState = struct {
-	sync.RWMutex
-	sink Sink
-}{sink: StdoutSink{}}
+type sinkRegistration struct{ sink Sink }
 
+var defaultSinkState struct {
+	sync.RWMutex
+	active []*sinkRegistration
+}
+
+// SetDefaultSink installs a sink until its idempotent restore function is called.
+// The newest active registration wins. A nil sink temporarily selects StdoutSink.
 func SetDefaultSink(sink Sink) (restore func()) {
 	if sink == nil {
 		sink = StdoutSink{}
 	}
+	registration := &sinkRegistration{sink: sink}
 	defaultSinkState.Lock()
-	previous := defaultSinkState.sink
-	defaultSinkState.sink = sink
+	defaultSinkState.active = append(defaultSinkState.active, registration)
 	defaultSinkState.Unlock()
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			defaultSinkState.Lock()
-			defaultSinkState.sink = previous
-			defaultSinkState.Unlock()
-		})
-	}
+	return sync.OnceFunc(func() {
+		defaultSinkState.Lock()
+		defer defaultSinkState.Unlock()
+		if index := slices.Index(defaultSinkState.active, registration); index >= 0 {
+			defaultSinkState.active = slices.Delete(defaultSinkState.active, index, index+1)
+		}
+	})
 }
 
 func currentSink() Sink {
 	defaultSinkState.RLock()
 	defer defaultSinkState.RUnlock()
-	return defaultSinkState.sink
+	if active := defaultSinkState.active; len(active) != 0 {
+		return active[len(active)-1].sink
+	}
+	return StdoutSink{}
 }
 
 func Print(model tblx.Table) { _ = currentSink().Table(model, export.Options{}) }
@@ -62,11 +70,22 @@ func PrintAndExport(model tblx.Table, options export.Options) error {
 	return currentSink().Table(model, options)
 }
 
+// Collector retains tables for export. Its zero value is ready to use.
+// Calls on the same collector must not overlap.
 type Collector struct{ tables []tblx.Table }
 
+// Print snapshots the column, row, and footer slices before calling the sink.
+// Referenced values, including values inside cells, are not deep copied.
 func (collector *Collector) Print(model tblx.Table) {
+	snapshot := model
+	snapshot.Columns = slices.Clone(model.Columns)
+	snapshot.Rows = slices.Clone(model.Rows)
+	for index, row := range snapshot.Rows {
+		snapshot.Rows[index] = slices.Clone(row)
+	}
+	snapshot.Footer = slices.Clone(model.Footer)
 	Print(model)
-	collector.tables = append(collector.tables, model)
+	collector.tables = append(collector.tables, snapshot)
 }
 
 func (collector *Collector) Export(options export.Options) error {

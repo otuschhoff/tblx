@@ -46,6 +46,8 @@ For each ascending sort key, `ApplyView` puts numbers first (including recognize
 
 Descending reverses the order for that key. Later keys break ties, and rows tied on every key retain their input order. The first separator and all rows after it stay in place; the footer is not sorted.
 
+A nonempty view copies column, row, separator, and footer slices. Values referenced by cells or column hints are still shared. An empty view returns the original table value with its slices shared. A view's `RowTone` runs on demand with a fresh row in source-column order: visible values come from the supplied projected row, and hidden positions are `nil`. Compute any styles that depend on hidden values before applying the view, for example by setting cell tones.
+
 ## Styling And Compatibility
 
 New styled cells should use `Cell{Tone: ...}` instead of embedding ANSI escape sequences. The CLI maps tones to the existing colors, exports use clean display text, and the GUI projection carries explicit cell tones. ANSI-bearing strings remain supported so callers can migrate incrementally.
@@ -59,6 +61,14 @@ The root API accepts native `Table` and `Row` values. Callers still using go-pre
 Use `cli.RenderToChecked` to handle write errors when rendering directly. `cli.RenderTo` remains best effort. Direct `export.Write` and `export.WriteAll` calls announce to stdout; use `export.WriteWithAnnouncements` to choose another writer or `export.WriteQuiet` to suppress announcements.
 
 `export.Formats` can still select and order the built-in formats. Export selection and Cobra flag registration ignore unsupported entries. Do not modify the slice while exports or flag registration are running.
+
+`output.SetDefaultSink` selects the newest active registration. A restore is idempotent and can run out of order without displacing a newer sink. A nil registration temporarily selects stdout. Restoration does not wait for calls already dispatched; sinks must synchronize their own state when called concurrently.
+
+`output.Collector` copies column, row, and footer slices before printing. Later changes to slice entries do not affect retained exports, but pointed-to values and other reference-backed cell values are still borrowed and read at export time. Do not call methods on the same collector concurrently.
+
+Exports accept trusted paths and auto-name base names. They can create parent directories and overwrite files; they do not restrict writes to a caller-supplied root or protect against symlinks. Permissions depend on the format, existing destination, and process umask. Use a private, trusted directory for sensitive exports. Writes are not atomic: an error can leave a partial file, completed files remain, and later formats are not attempted. Neither a single file nor a batch is rolled back.
+
+CSV preserves literal cell text, including values spreadsheet software may interpret as formulas. Sanitize untrusted data before opening CSV in a spreadsheet, or use an importer that treats fields as text. HTML escapes cell text but embeds `HTMLTheme.CSS` as-is; only supply trusted CSS.
 
 ## Export And GUI Keys
 

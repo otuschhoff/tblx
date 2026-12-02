@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -212,7 +213,7 @@ func (model Table) selectColumns(order []int) Table {
 	result.Rows = make([]Row, 0, len(model.Rows))
 	for _, row := range model.Rows {
 		if isSeparatorRow(row) {
-			result.Rows = append(result.Rows, row)
+			result.Rows = append(result.Rows, slices.Clone(row))
 		} else {
 			result.Rows = append(result.Rows, projectRow(row, order))
 		}
@@ -325,6 +326,11 @@ func parseNormalizedCellNumber(value string) (float64, bool) {
 	}
 	return number * scale, true
 }
+
+// ApplyView projects and sorts a table. An empty view returns the original table
+// value. Other views copy column and row slices, not values referenced by cells
+// or column hints. A projected RowTone callback receives a fresh row in source
+// column order; hidden positions are nil and visible values come from its input.
 func (model Table) ApplyView(view ViewOptions) (Table, error) {
 	if view.empty() {
 		return model, nil

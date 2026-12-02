@@ -139,6 +139,37 @@ func TestApplyViewPreservesRowToneColumnIndexes(t *testing.T) {
 		t.Fatalf("projected row tone = %q", tone)
 	}
 }
+func TestApplyViewRowToneReceivesReconstructedRows(t *testing.T) {
+	calls := 0
+	model := Table{
+		Columns: TextColumns("A", "HIDDEN", "B"),
+		Rows:    []Row{{"first", "private", "second"}, SeparatorRow()},
+		RowTone: func(row Row) Tone {
+			calls++
+			if want := (Row{"first", nil, "changed"}); !reflect.DeepEqual(row, want) {
+				t.Errorf("callback row = %v, want %v", row, want)
+			}
+			row[0] = "callback mutation"
+			return ToneMuted
+		},
+	}
+	viewed, err := model.ApplyView(ViewOptions{HideCols: []string{"hidden"}, OrderCols: []string{"b"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 0 {
+		t.Fatal("view evaluated the row tone eagerly")
+	}
+	viewed.Rows[0][0] = "changed"
+	if tone := viewed.RowTone(viewed.Rows[0]); tone != ToneMuted || calls != 1 || viewed.Rows[0][1] != "first" || model.Rows[0][2] != "second" {
+		t.Fatalf("callback did not honor projected row ownership: %q, %d, %v, %v", tone, calls, viewed.Rows[0], model.Rows[0])
+	}
+	viewed.Rows[1][0] = "not a separator"
+	if !IsSeparatorRow(model.Rows[1]) {
+		t.Error("view and source share separator storage")
+	}
+}
+
 func TestApplyViewErrorsAndNumericParsing(t *testing.T) {
 	if _, err := sharedViewTable().ApplyView(ViewOptions{HideCols: []string{"missing"}}); err == nil || !strings.Contains(err.Error(), "unknown column") {
 		t.Fatalf("error = %v", err)

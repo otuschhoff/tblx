@@ -3,6 +3,7 @@ package export
 import (
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -364,37 +365,42 @@ func writeCSV(path string, tables []Data) ([]string, error) {
 		if err != nil {
 			return nil, fmt.Errorf("write CSV export %q: %w", tablePath, err)
 		}
-		writer := csv.NewWriter(file)
-		if len(data.Headers) > 0 {
-			err = writer.Write(data.Headers)
-		}
-		for _, row := range data.Rows {
-			if err != nil {
-				break
-			}
-			record := make([]string, len(data.Headers))
-			for index := range record {
-				record[index] = cell(data, row, index)
-			}
-			err = writer.Write(record)
-		}
-		writer.Flush()
-		if err == nil {
-			err = writer.Error()
-		}
-		closeErr := file.Close()
-		if err == nil {
-			err = closeErr
-		}
-		if err != nil {
+		if err := writeCSVFile(file, data); err != nil {
 			return nil, fmt.Errorf("write CSV export %q: %w", tablePath, err)
 		}
 		written = append(written, tablePath)
 	}
-	if len(tables) > 1 {
+	if len(tables) > 1 && len(written) > 0 {
 		return []string{filepath.Dir(written[0])}, nil
 	}
 	return written, nil
+}
+
+func writeCSVFile(file io.WriteCloser, data Data) (err error) {
+	defer closeExport(file, &err)
+	writer := csv.NewWriter(file)
+	if len(data.Headers) > 0 {
+		if err := writer.Write(data.Headers); err != nil {
+			return err
+		}
+	}
+	for _, row := range data.Rows {
+		record := make([]string, len(data.Headers))
+		for index := range record {
+			record[index] = cell(data, row, index)
+		}
+		if err := writer.Write(record); err != nil {
+			return err
+		}
+	}
+	writer.Flush()
+	return writer.Error()
+}
+
+func closeExport(closer io.Closer, result *error) {
+	if err := closer.Close(); err != nil {
+		*result = errors.Join(*result, fmt.Errorf("close export: %w", err))
+	}
 }
 
 func exportLabel(data Data, index int) string {
@@ -595,9 +601,9 @@ func uniqueSheetName(used map[string]int, data Data, index int) string {
 	}
 }
 
-func writeXLSX(path string, tables []Data) error {
+func writeXLSX(path string, tables []Data) (err error) {
 	file := excelize.NewFile()
-	defer file.Close()
+	defer closeExport(file, &err)
 	headerStyle, err := file.NewStyle(&excelize.Style{Font: &excelize.Font{Bold: true}, Fill: excelize.Fill{Type: "pattern", Color: []string{"#D9D9D9"}, Pattern: 1}, Alignment: &excelize.Alignment{Vertical: "center"}})
 	if err != nil {
 		return fmt.Errorf("create XLSX header style: %w", err)

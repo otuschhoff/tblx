@@ -2,6 +2,7 @@ package export
 
 import (
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"io"
@@ -199,12 +200,18 @@ func TestWriteSharedFormats(t *testing.T) {
 		HTML:  filepath.Join(directory, "out.html"),
 		XLSX:  filepath.Join(directory, "out.xlsx"),
 	}
+	for _, path := range []string{options.CSV, options.JSON, options.JSONL, options.HTML, options.XLSX} {
+		if err := os.WriteFile(path, []byte("old content"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := Write(testTable(), options); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"out.csv", "out.json", "out.jsonl", "out.html", "out.xlsx"} {
-		if _, err := os.Stat(filepath.Join(directory, name)); err != nil {
-			t.Errorf("%s: %v", name, err)
+		content, err := os.ReadFile(filepath.Join(directory, name))
+		if err != nil || len(content) == 0 || bytes.Equal(content, []byte("old content")) {
+			t.Errorf("%s was not replaced: %v", name, err)
 		}
 	}
 	raw, _ := os.ReadFile(options.JSON)
@@ -228,6 +235,68 @@ func TestWriteSharedFormats(t *testing.T) {
 	}
 	if !reflect.DeepEqual(rows, wantRows) {
 		t.Fatalf("Capacity rows = %q, want %q", rows, wantRows)
+	}
+}
+
+func TestWriteRejectsDirectoryTargets(t *testing.T) {
+	path := t.TempDir()
+	workbookDir := filepath.Join(path, "blocked.xlsx")
+	if err := os.Mkdir(workbookDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name    string
+		options Options
+	}{
+		{name: "csv", options: Options{CSV: path}},
+		{name: "json", options: Options{JSON: path}},
+		{name: "jsonl", options: Options{JSONL: path}},
+		{name: "html", options: Options{HTML: path}},
+		{name: "xlsx", options: Options{XLSX: workbookDir}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if err := WriteQuiet(testTable(), test.options); err == nil {
+				t.Fatal("expected an error for a directory destination")
+			}
+		})
+	}
+}
+
+func TestWriteKeepsCompletedFilesWhenLaterFormatFails(t *testing.T) {
+	directory := t.TempDir()
+	options := Options{CSV: filepath.Join(directory, "table.csv"), JSON: directory, HTML: filepath.Join(directory, "table.html")}
+	if err := WriteQuiet(testTable(), options); err == nil {
+		t.Fatal("expected JSON destination error")
+	}
+	if _, err := os.Stat(options.CSV); err != nil {
+		t.Errorf("completed CSV did not remain: %v", err)
+	}
+	if _, err := os.Stat(options.HTML); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("HTML export should not have started; stat error = %v", err)
+	}
+}
+
+func TestWritePreservesLiteralCSVAndEscapesHTMLCells(t *testing.T) {
+	directory := t.TempDir()
+	options := Options{CSV: filepath.Join(directory, "table.csv"), HTML: filepath.Join(directory, "table.html")}
+	model := tblx.Table{Columns: tblx.TextColumns("VALUE"), Rows: []tblx.Row{{"=1+2"}, {"<b>literal</b>"}}}
+	if err := WriteQuiet(model, options); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(options.CSV)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := csv.NewReader(bytes.NewReader(content)).ReadAll()
+	if want := [][]string{{"VALUE"}, {"=1+2"}, {"<b>literal</b>"}}; err != nil || !reflect.DeepEqual(records, want) {
+		t.Fatalf("CSV = %q, err = %v; want %q", records, err, want)
+	}
+	content, err = os.ReadFile(options.HTML)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(content, []byte("&lt;b&gt;literal&lt;/b&gt;")) || bytes.Contains(content, []byte("<b>literal</b>")) {
+		t.Error("HTML cell markup was not escaped")
 	}
 }
 
@@ -267,6 +336,48 @@ func TestWriteUsesNeutralDefaultsAndCustomHTMLTheme(t *testing.T) {
 	customHTML, _ := os.ReadFile(customPath)
 	if !strings.Contains(string(customHTML), "<title>custom report</title><style>"+customTheme.CSS+"</style>") {
 		t.Fatal("custom HTML title or theme was not applied")
+	}
+}
+
+type failingCSVFile struct {
+	writeErr error
+	closeErr error
+	closed   int
+}
+
+func (file *failingCSVFile) Write(data []byte) (int, error) {
+	if file.writeErr != nil {
+		return 0, file.writeErr
+	}
+	return len(data), nil
+}
+
+func (file *failingCSVFile) Close() error {
+	file.closed++
+	return file.closeErr
+}
+
+func TestWriteCSVFileReportsWriteAndCloseErrors(t *testing.T) {
+	writeErr := errors.New("test write failed")
+	closeErr := errors.New("test close failed")
+	for _, test := range []struct {
+		name     string
+		text     string
+		writeErr error
+		closeErr error
+	}{
+		{name: "flush error", text: "small", writeErr: writeErr},
+		{name: "close error", text: "small", closeErr: closeErr},
+		{name: "record and close errors", text: strings.Repeat("x", 8192), writeErr: writeErr, closeErr: closeErr},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			file := &failingCSVFile{writeErr: test.writeErr, closeErr: test.closeErr}
+			data := Data{Headers: []string{"VALUE"}, Rows: [][]string{{test.text}}}
+			err := writeCSVFile(file, data)
+			if file.closed != 1 || errors.Is(err, writeErr) != (test.writeErr != nil) || errors.Is(err, closeErr) != (test.closeErr != nil) {
+				t.Errorf("close calls = %d, error = %v", file.closed, err)
+			}
+		})
 	}
 }
 
