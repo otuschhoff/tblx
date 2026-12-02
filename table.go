@@ -42,6 +42,7 @@ func TextColumns(headers ...string) []Column {
 	}
 	return columns
 }
+
 func TextColumnsFromRow(header Row) []Column {
 	columns := make([]Column, 0, len(header))
 	for _, cell := range header {
@@ -49,12 +50,15 @@ func TextColumnsFromRow(header Row) []Column {
 	}
 	return columns
 }
+
 func LeftColumn(header string) Column {
 	return Column{Header: header, Align: AlignLeft, CLI: CLIColumnHints{AlignHeader: AlignLeft}}
 }
+
 func RightColumn(header string) Column {
 	return Column{Header: header, Align: AlignRight, CLI: CLIColumnHints{AlignHeader: AlignRight}}
 }
+
 func RightAlignColumnNumbers(columns []Column, numbers ...int) []Column {
 	for _, number := range numbers {
 		if number >= 1 && number <= len(columns) {
@@ -63,15 +67,19 @@ func RightAlignColumnNumbers(columns []Column, numbers ...int) []Column {
 	}
 	return columns
 }
+
 func FixedColumn(header string, width int) Column {
 	return Column{Header: header, CLI: CLIColumnHints{WidthMin: width, WidthMax: width}}
 }
+
 func LeftFixedColumn(header string, width int) Column {
 	return Column{Header: header, Align: AlignLeft, CLI: CLIColumnHints{AlignHeader: AlignLeft, WidthMin: width, WidthMax: width}}
 }
+
 func MaxWidthColumn(header string, width int) Column {
 	return Column{Header: header, CLI: CLIColumnHints{WidthMax: width}}
 }
+
 func HeaderRow(columns []Column) Row {
 	if len(columns) == 0 {
 		return nil

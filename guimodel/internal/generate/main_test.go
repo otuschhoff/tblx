@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/google/jsonschema-go/jsonschema"
+
 	"github.com/otuschhoff/tblx/guimodel"
 )
 

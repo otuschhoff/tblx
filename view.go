@@ -25,11 +25,13 @@ type ViewOptions struct {
 func (view ViewOptions) empty() bool {
 	return len(view.Sort) == 0 && len(view.HideCols) == 0 && len(view.OrderCols) == 0
 }
+
 func NormalizeColumnName(value string) string {
 	value = StripANSI(value)
 	value = strings.NewReplacer("_", " ", "-", " ").Replace(value)
 	return strings.Join(strings.Fields(strings.ToLower(value)), " ")
 }
+
 func (model Table) columnIndexes() map[string][]int {
 	indexes := make(map[string][]int, len(model.Columns))
 	for index, column := range model.Columns {
@@ -38,6 +40,7 @@ func (model Table) columnIndexes() map[string][]int {
 	}
 	return indexes
 }
+
 func (model Table) columnNames() []string {
 	names := make([]string, 0, len(model.Columns))
 	seen := make(map[string]struct{}, len(model.Columns))
@@ -54,6 +57,7 @@ func (model Table) columnNames() []string {
 	}
 	return names
 }
+
 func (model Table) resolveColumnNames(names []string, flag string) ([]int, error) {
 	indexes := model.columnIndexes()
 	resolved := make([]int, 0, len(names))
@@ -120,6 +124,7 @@ func (model Table) resolveSortKeys(terms []string) ([]sortKey, error) {
 	}
 	return keys, nil
 }
+
 func (model Table) columnIsNumeric(index int) bool {
 	if index >= 0 && index < len(model.Columns) {
 		switch model.Columns[index].Kind {
@@ -183,6 +188,7 @@ func (model Table) columnOrder(view ViewOptions) ([]int, error) {
 	}
 	return order, nil
 }
+
 func projectRow(row Row, order []int) Row {
 	projected := make(Row, 0, len(order))
 	for _, index := range order {
@@ -194,6 +200,7 @@ func projectRow(row Row, order []int) Row {
 	}
 	return projected
 }
+
 func restoreRow(projected Row, order []int, columnCount int) Row {
 	restored := make(Row, columnCount)
 	for projectedIndex, originalIndex := range order {
@@ -203,6 +210,7 @@ func restoreRow(projected Row, order []int, columnCount int) Row {
 	}
 	return restored
 }
+
 func (model Table) selectColumns(order []int) Table {
 	result := model
 	originalColumnCount := len(model.Columns)
@@ -227,6 +235,7 @@ func (model Table) selectColumns(order []int) Table {
 	}
 	return result
 }
+
 func rowCell(row Row, index int) string {
 	if index >= len(row) {
 		return ""
@@ -272,6 +281,7 @@ func compareCells(left, right string) int {
 	}
 	return strings.Compare(leftCell.text, rightCell.text)
 }
+
 func sortRows(rows []Row, keys []sortKey) []Row {
 	if len(keys) == 0 {
 		return rows
@@ -300,8 +310,10 @@ func sortRows(rows []Row, keys []sortKey) []Row {
 	return append(sorted, rows[cut:]...)
 }
 
-var cellNumberPattern = regexp.MustCompile(`^([+-]?[0-9][0-9,]*(?:\.[0-9]+)?)\s*(%|[kmgtpe]i?b?|b)?$`)
-var cellUnitScale = map[string]float64{"": 1, "%": 1, "b": 1, "k": 1 << 10, "kb": 1 << 10, "kib": 1 << 10, "m": 1 << 20, "mb": 1 << 20, "mib": 1 << 20, "g": 1 << 30, "gb": 1 << 30, "gib": 1 << 30, "t": 1 << 40, "tb": 1 << 40, "tib": 1 << 40, "p": 1 << 50, "pb": 1 << 50, "pib": 1 << 50, "e": 1 << 60, "eb": 1 << 60, "eib": 1 << 60}
+var (
+	cellNumberPattern = regexp.MustCompile(`^([+-]?[0-9][0-9,]*(?:\.[0-9]+)?)\s*(%|[kmgtpe]i?b?|b)?$`)
+	cellUnitScale     = map[string]float64{"": 1, "%": 1, "b": 1, "k": 1 << 10, "kb": 1 << 10, "kib": 1 << 10, "m": 1 << 20, "mb": 1 << 20, "mib": 1 << 20, "g": 1 << 30, "gb": 1 << 30, "gib": 1 << 30, "t": 1 << 40, "tb": 1 << 40, "tib": 1 << 40, "p": 1 << 50, "pb": 1 << 50, "pib": 1 << 50, "e": 1 << 60, "eb": 1 << 60, "eib": 1 << 60}
+)
 
 func ParseCellNumber(value string) (float64, bool) {
 	trimmed := strings.ToLower(strings.TrimSpace(value))

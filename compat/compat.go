@@ -3,6 +3,7 @@ package compat
 import (
 	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/jedib0t/go-pretty/v6/text"
+
 	"github.com/otuschhoff/tblx"
 )
 
@@ -13,6 +14,7 @@ func FromPrettyRows(rows []table.Row) []tblx.Row {
 	}
 	return result
 }
+
 func RowPainterAdapter(painter func(table.Row) text.Colors) func(tblx.Row) tblx.Tone {
 	if painter == nil {
 		return nil

@@ -3,9 +3,10 @@ package cobraflags
 import (
 	"testing"
 
+	"github.com/spf13/cobra"
+
 	"github.com/otuschhoff/tblx"
 	"github.com/otuschhoff/tblx/export"
-	"github.com/spf13/cobra"
 )
 
 func TestAddExportFlagsPreservesBespokeFormats(t *testing.T) {
@@ -18,6 +19,7 @@ func TestAddExportFlagsPreservesBespokeFormats(t *testing.T) {
 		t.Fatal("export flags were not registered compatibly")
 	}
 }
+
 func TestAddExportFlagsIgnoresUnsupportedFormats(t *testing.T) {
 	previous := export.Formats
 	t.Cleanup(func() { export.Formats = previous })

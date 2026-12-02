@@ -1,8 +1,9 @@
 package view
 
 import (
-	"github.com/otuschhoff/tblx"
 	"testing"
+
+	"github.com/otuschhoff/tblx"
 )
 
 func TestApplyProjectsNeutralTable(t *testing.T) {

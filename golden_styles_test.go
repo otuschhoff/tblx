@@ -15,6 +15,7 @@ func TestGoldenTableStyles(t *testing.T) {
 	model.CLI.Style = string(tblx.StyleRounded)
 	assertStyleGolden(t, "golden_style_rounded.txt", cli.Render(model, cli.Options{Color: true}))
 }
+
 func assertStyleGolden(t *testing.T, name, actual string) {
 	t.Helper()
 	expected, err := os.ReadFile(filepath.Join("testdata", name))

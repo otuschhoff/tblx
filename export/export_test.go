@@ -14,8 +14,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/otuschhoff/tblx"
 	"github.com/xuri/excelize/v2"
+
+	"github.com/otuschhoff/tblx"
 )
 
 func testTable() tblx.Table {
@@ -70,9 +71,15 @@ func TestKeysAvoidsSuffixAndFallbackCollisions(t *testing.T) {
 
 func TestDataForReservesExplicitKeys(t *testing.T) {
 	model := tblx.Table{Columns: []tblx.Column{
-		{Header: "A"}, {Key: "a", Header: "explicit"}, {Key: "a", Header: "duplicate"},
-		{Key: "a_2"}, {Key: "a_3", Hidden: true}, {Header: "A"}, {Key: "A"},
-		{Key: "bad\xff"}, {Key: "bad\uFFFD"},
+		{Header: "A"},
+		{Key: "a", Header: "explicit"},
+		{Key: "a", Header: "duplicate"},
+		{Key: "a_2"},
+		{Key: "a_3", Hidden: true},
+		{Header: "A"},
+		{Key: "A"},
+		{Key: "bad\xff"},
+		{Key: "bad\uFFFD"},
 	}}
 	want := []string{"a_4", "a", "a_3", "a_2", "a_5", "A", "bad\uFFFD", "bad\uFFFD_2"}
 	if got := DataFor(model).Keys; !slices.Equal(got, want) {

@@ -319,8 +319,10 @@ func TestPayloadForConformsToV1Schema(t *testing.T) {
 		}},
 		{name: "alignment", model: tblx.Table{
 			Columns: []tblx.Column{
-				{Header: "INFERRED"}, {Header: "EXPLICIT", Kind: tblx.KindDuration},
-				{Header: "LEFT", Align: tblx.AlignLeft}, {Header: "CENTER", Kind: tblx.KindNumber, Align: tblx.AlignCenter},
+				{Header: "INFERRED"},
+				{Header: "EXPLICIT", Kind: tblx.KindDuration},
+				{Header: "LEFT", Align: tblx.AlignLeft},
+				{Header: "CENTER", Kind: tblx.KindNumber, Align: tblx.AlignCenter},
 			},
 			Rows: []tblx.Row{{"5 GB", "1h", 3, 4}},
 		}, check: func(t *testing.T, payload Payload) {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jedib0t/go-pretty/v6/text"
+
 	"github.com/otuschhoff/tblx"
 	"github.com/otuschhoff/tblx/cli"
 	"github.com/otuschhoff/tblx/export"
@@ -24,6 +25,7 @@ func TestTableCellTonesRenderWithLegacyANSI(t *testing.T) {
 		}
 	}
 }
+
 func TestCellValueSupportsDisplayExportAndSort(t *testing.T) {
 	model := tblx.Table{Columns: []tblx.Column{{Header: "WHEN", Kind: tblx.KindDate}}, Rows: []tblx.Row{{tblx.Cell{Value: time.Date(2026, 9, 12, 8, 30, 0, 0, time.UTC), Text: "later"}}, {tblx.Cell{Value: time.Date(2026, 9, 11, 8, 30, 0, 0, time.UTC), Text: "earlier"}}}}
 	data := export.DataFor(model)
@@ -38,6 +40,7 @@ func TestCellValueSupportsDisplayExportAndSort(t *testing.T) {
 		t.Fatalf("typed sort first row = %q", got)
 	}
 }
+
 func TestHiddenColumnsAreExcludedFromExports(t *testing.T) {
 	model := tblx.Table{Columns: []tblx.Column{{Header: "VISIBLE"}, {Header: "SECRET", Hidden: true}}, Rows: []tblx.Row{{"shown", "hidden"}}, Footer: tblx.Row{"total", "secret total"}}
 	data := export.DataFor(model)
@@ -45,6 +48,7 @@ func TestHiddenColumnsAreExcludedFromExports(t *testing.T) {
 		t.Fatalf("export includes hidden column: %#v", data)
 	}
 }
+
 func TestNumericKindUsesAutomaticRightAlignment(t *testing.T) {
 	model := tblx.Table{Columns: []tblx.Column{{Header: "COUNT", Kind: tblx.KindNumber}}, Rows: []tblx.Row{{2}}}
 	configs := cli.ColumnLayout(model)
@@ -52,6 +56,7 @@ func TestNumericKindUsesAutomaticRightAlignment(t *testing.T) {
 		t.Fatalf("numeric CLI alignment = %#v", configs)
 	}
 }
+
 func TestCellBoldAndUnderlineRenderWithLegacyANSI(t *testing.T) {
 	rendered := cli.Render(tblx.Table{Columns: tblx.TextColumns("VALUE"), Rows: []tblx.Row{{tblx.Cell{Text: "value", Bold: true, Underline: true}}}}, cli.Options{Color: true})
 	if !strings.Contains(rendered, tblx.ANSIBold) || !strings.Contains(rendered, tblx.ANSIUnderline) {

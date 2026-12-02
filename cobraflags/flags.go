@@ -1,9 +1,10 @@
 package cobraflags
 
 import (
+	"github.com/spf13/cobra"
+
 	"github.com/otuschhoff/tblx"
 	"github.com/otuschhoff/tblx/export"
-	"github.com/spf13/cobra"
 )
 
 const (
@@ -30,6 +31,7 @@ func AddExportFlags(cmd *cobra.Command, options *export.Options) {
 		cmd.Flags().Lookup(name).NoOptDefVal = "auto"
 	}
 }
+
 func exportTarget(options *export.Options, format export.Format) *string {
 	switch format {
 	case export.CSV:
@@ -46,6 +48,7 @@ func exportTarget(options *export.Options, format export.Format) *string {
 		return nil
 	}
 }
+
 func AddViewFlags(cmd *cobra.Command, options *tblx.ViewOptions) {
 	if cmd.Flags().Lookup(SortFlagName) == nil {
 		shorthand := SortFlagShorthand

@@ -87,12 +87,15 @@ func (cell Cell) TextValue() string {
 	}
 }
 
-type Row []any
-type CLITableHints struct{ Style string }
-type GUITableHints struct {
-	PageSize    int
-	IssueColumn string
-}
+type (
+	Row           []any
+	CLITableHints struct{ Style string }
+	GUITableHints struct {
+		PageSize    int
+		IssueColumn string
+	}
+)
+
 type ExportTableHints struct {
 	BaseName  string
 	SheetName string
@@ -111,6 +114,7 @@ type Table struct {
 func isSeparatorRow(row Row) bool {
 	return IsSeparatorRow(row)
 }
+
 func cellText(value any) string {
 	if cell, ok := value.(Cell); ok {
 		return cell.TextValue()

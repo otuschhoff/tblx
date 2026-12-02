@@ -6,6 +6,7 @@ import (
 
 	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/jedib0t/go-pretty/v6/text"
+
 	"github.com/otuschhoff/tblx"
 	"github.com/otuschhoff/tblx/ansi"
 	"github.com/otuschhoff/tblx/internal/sgr"
@@ -97,6 +98,7 @@ func Render(model tblx.Table, options Options) string {
 	}
 	return rendered
 }
+
 // RenderTo writes the rendered table and discards write errors for compatibility.
 func RenderTo(writer io.Writer, model tblx.Table, options Options) {
 	_ = RenderToChecked(writer, model, options)

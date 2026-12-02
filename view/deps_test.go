@@ -1,8 +1,9 @@
 package view
 
 import (
-	"github.com/otuschhoff/tblx/internal/deptest"
 	"testing"
+
+	"github.com/otuschhoff/tblx/internal/deptest"
 )
 
 func TestDependencies(t *testing.T) { deptest.AssertExternalImports(t) }

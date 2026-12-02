@@ -10,6 +10,7 @@ import (
 func sharedViewTable() Table {
 	return Table{Columns: []Column{TextColumn(Bold("EXEC HOST")), TextColumn("USER"), RightColumn("RAM USED"), FixedColumn("GRAPH", 6)}, Rows: []Row{{Grey("sneu03"), "carol", "1.5 TB", "..."}, {"sneu01", "alice", "900 GB", "..."}, {"sneu02", "bob", "2 GB", "..."}}}
 }
+
 func headers(model Table) []string {
 	result := make([]string, len(model.Columns))
 	for index, column := range model.Columns {
@@ -17,6 +18,7 @@ func headers(model Table) []string {
 	}
 	return result
 }
+
 func TestApplyViewOrdersHidesAndSorts(t *testing.T) {
 	result, err := sharedViewTable().ApplyView(ViewOptions{OrderCols: []string{"ram_used"}, HideCols: []string{"graph"}, Sort: []string{"ram used:asc"}})
 	if err != nil {
@@ -29,6 +31,7 @@ func TestApplyViewOrdersHidesAndSorts(t *testing.T) {
 		t.Fatalf("first host = %q", got)
 	}
 }
+
 func TestApplyViewPreservesRowsAfterSeparator(t *testing.T) {
 	model := Table{Columns: TextColumns("VALUE"), Rows: []Row{{"2"}, {"1"}, SeparatorRow(), {"TOTAL"}}}
 	result, err := model.ApplyView(ViewOptions{Sort: []string{"value:asc"}})
@@ -76,7 +79,9 @@ func TestApplyViewSortsMixedCellsWithStableMultikeyTies(t *testing.T) {
 			{"zero", 1, 0},
 			{"nil", 2, nil},
 			{"blank", 1, "  "},
-			SeparatorRow(), {"after-first", 1, 3}, {"after-second", 1, 1},
+			SeparatorRow(),
+			{"after-first", 1, 3},
+			{"after-second", 1, 1},
 		},
 		Footer: Row{"TOTAL"},
 	}
@@ -112,6 +117,7 @@ func TestApplyViewSortsMixedCellsWithStableMultikeyTies(t *testing.T) {
 		})
 	}
 }
+
 func TestApplyViewTextSortPreservesNormalizedTies(t *testing.T) {
 	model := Table{Columns: TextColumns("VALUE"), Rows: []Row{{" beta "}, {"ALPHA"}, {" alpha "}, {"z"}}}
 	got, err := model.ApplyView(ViewOptions{Sort: []string{"value:asc"}})
@@ -139,6 +145,7 @@ func TestApplyViewPreservesRowToneColumnIndexes(t *testing.T) {
 		t.Fatalf("projected row tone = %q", tone)
 	}
 }
+
 func TestApplyViewRowToneReceivesReconstructedRows(t *testing.T) {
 	calls := 0
 	model := Table{

@@ -53,6 +53,7 @@ func Decorate(value, tone string, bold, underline bool) string {
 		return value
 	}
 }
+
 func MetricGraph(value, maxValue float64, width int) string {
 	if width <= 0 {
 		return ""
@@ -76,6 +77,7 @@ func MetricGraph(value, maxValue float64, width int) string {
 	}
 	return fmt.Sprintf("\033[38;5;%dm%s%s%s", shade, strings.Repeat("▄", filled), Reset, strings.Repeat(" ", width-filled))
 }
+
 func PercentGraph(value float64, width int) string {
 	if width <= 0 {
 		return ""
@@ -94,6 +96,7 @@ func PercentGraph(value float64, width int) string {
 	red, green, blue := PercentGraphColor(clamped)
 	return fmt.Sprintf("\033[38;2;%d;%d;%dm%s%s%s", red, green, blue, strings.Repeat("▄", filled), Reset, strings.Repeat(" ", width-filled))
 }
+
 func PercentGraphColor(value float64) (int, int, int) {
 	if value <= 80 {
 		shade := 90 + int(math.Round(value/80.0*165.0))
@@ -111,6 +114,7 @@ func PercentGraphColor(value float64) (int, int, int) {
 	}
 	return 255, green, 0
 }
+
 func ToHTML(pattern *regexp.Regexp, value string) string {
 	var output strings.Builder
 	openSpans, lastIndex := 0, 0
@@ -146,6 +150,7 @@ func ToHTML(pattern *regexp.Regexp, value string) string {
 	}
 	return output.String()
 }
+
 func style(parameters string) (string, string) {
 	switch parameters {
 	case "1":
