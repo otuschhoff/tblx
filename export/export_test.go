@@ -426,6 +426,32 @@ func TestWriteAllCreatesSeparateCSVFiles(t *testing.T) {
 	}
 }
 
+func TestWriteAllCreatesPortableCSVFilenames(t *testing.T) {
+	cases := []struct {
+		title string
+		name  string
+	}{
+		{title: `North <West>|"A"`, name: "01 North  West   A.csv"},
+		{title: `"<>|`, name: "02 table 2.csv"},
+		{title: "CON", name: "03 CON.csv"},
+	}
+	tables := make([]tblx.Table, 0, len(cases))
+	for _, test := range cases {
+		tables = append(tables, tblx.Table{
+			Title: test.title, Columns: tblx.TextColumns("NAME"), Rows: []tblx.Row{{"remote"}},
+		})
+	}
+	directory := t.TempDir()
+	if err := WriteAll(tables, Options{CSV: filepath.Join(directory, "report.csv")}); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range cases {
+		if _, err := os.Stat(filepath.Join(directory, "report", test.name)); err != nil {
+			t.Errorf("%s: %v", test.name, err)
+		}
+	}
+}
+
 func TestWriteAllPreservesMultiTableLayout(t *testing.T) {
 	directory := t.TempDir()
 	path := filepath.Join(directory, "tables.csv")

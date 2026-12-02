@@ -9,13 +9,15 @@ import (
 	"strings"
 )
 
+var csvFilenameReplacer = strings.NewReplacer(`"`, " ", "<", " ", ">", " ", "|", " ")
+
 func csvPath(path string, data Data, index, total int) string {
 	if total <= 1 {
 		return path
 	}
 	directory := strings.TrimSuffix(path, filepath.Ext(path))
-	label := SheetName(data.Title)
-	if label == defaultSheetName {
+	label := strings.TrimSpace(csvFilenameReplacer.Replace(SheetName(data.Title)))
+	if label == "" || label == defaultSheetName {
 		label = fmt.Sprintf("table %d", index+1)
 	}
 	return filepath.Join(directory, fmt.Sprintf("%02d %s.csv", index+1, label))

@@ -1,0 +1,3 @@
+/guimodel/schema/payload.v1.schema.json text eol=lf
+/guimodel/ts/types.ts text eol=lf
+/testdata/golden_style_*.txt text eol=lf
