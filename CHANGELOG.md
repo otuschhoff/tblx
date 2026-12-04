@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.4.0] - 2026-12-04
+
+### Added
+
+- Stream typed CSV rows and multi-sheet XLSX workbooks to an `io.Writer` using
+  `export.EncodeCSV` and `export.EncodeXLSX`. Both accept a context and leave
+  file creation and publication to the caller. The file-based APIs are unchanged.
+- Protect CSV text and headers from formula interpretation by default. XLSX
+  writes literal text, sanitizes invalid XML characters, and supports numbers,
+  booleans, blank cells, and UTC timestamps.
+- Bound output bytes, rows, columns, and cells, with `export.ErrLimit` for
+  limit failures. XLSX also bounds uncompressed archive contents independently.
+- Verify workbooks produced by `EncodeXLSX` with `export.ReadXLSX` or
+  `export.ReadXLSXBytes`, without importing Excelize directly.
+
 ## [0.3.0] - 2026-12-04
 
 ### Added
@@ -53,5 +68,6 @@
   TypeScript drift.
 - Updated Excelize to address dependency security advisories.
 
+[0.4.0]: https://github.com/otuschhoff/tblx/tree/v0.4.0
 [0.3.0]: https://github.com/otuschhoff/tblx/tree/v0.3.0
 [0.2.1]: https://github.com/otuschhoff/tblx/tree/v0.2.1
