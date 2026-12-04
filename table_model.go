@@ -110,7 +110,10 @@ type (
 	// Row holds positional cell values. Use SeparatorRow to mark a separator.
 	Row []any
 	// CLITableHints selects presentation for terminal rendering.
-	CLITableHints struct{ Style string }
+	CLITableHints struct {
+		Style      string
+		HideHeader bool
+	}
 	// GUITableHints supplies pagination and issue-column preferences to GUI consumers.
 	GUITableHints struct {
 		PageSize    int

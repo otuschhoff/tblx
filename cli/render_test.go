@@ -28,6 +28,28 @@ func TestRenderCanStripColor(t *testing.T) {
 	}
 }
 
+func TestRenderRoundedBorderColor(t *testing.T) {
+	if text.FgHiBlack.Sprint("probe") == "probe" {
+		text.EnableColors()
+		t.Cleanup(text.DisableColors)
+	}
+	model := tblx.Table{
+		Columns: tblx.TextColumns("NAME"),
+		Rows:    []tblx.Row{{"normal"}, {tblx.Yellow("highlight")}},
+		CLI:     tblx.CLITableHints{Style: string(tblx.StyleRounded)},
+	}
+	colored := Render(model, Options{Color: true})
+	for _, want := range []string{tblx.Grey("╭"), tblx.Grey("├"), " normal ", tblx.Yellow("highlight")} {
+		if !strings.Contains(colored, want) {
+			t.Errorf("colored table missing %q: %q", want, colored)
+		}
+	}
+	plain := Render(model, Options{})
+	if strings.ContainsRune(plain, '\x1b') || plain != tblx.StripANSI(colored) {
+		t.Fatalf("color-disabled table = %q; colored table = %q", plain, colored)
+	}
+}
+
 func TestRenderWithoutColorMatchesStrippedColor(t *testing.T) {
 	model := tblx.Table{
 		Title:   tblx.Bold("Report\nsecond line"),
@@ -60,6 +82,69 @@ func TestRenderWithoutColorMatchesStrippedColor(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestRenderHeaderlessTitleFits(t *testing.T) {
+	title := "Usage: 100% \u754c on one line"
+	model := tblx.Table{
+		Title:   tblx.Bold(title) + "\nsecond line",
+		Columns: []tblx.Column{tblx.RightColumn("SECRET HEADER")},
+		Rows:    []tblx.Row{{"1"}},
+		CLI:     tblx.CLITableHints{HideHeader: true},
+	}
+	rendered := Render(model, Options{})
+	lines := strings.Split(rendered, "\n")
+	if len(lines) != 6 || !strings.Contains(lines[1], title) || !strings.Contains(lines[2], "second line") ||
+		!strings.HasSuffix(lines[4], "1 │") || strings.Contains(rendered, "SECRET HEADER") {
+		t.Fatalf("headerless table with title = %q", rendered)
+	}
+	wantWidth := text.StringWidthWithoutEscSequences(title) + 4
+	for _, line := range lines {
+		if text.StringWidthWithoutEscSequences(line) != wantWidth {
+			t.Errorf("line has incorrect display width, want %d: %q", wantWidth, line)
+		}
+	}
+}
+
+func TestRenderHeaderlessTitleFitsWithFixedColumn(t *testing.T) {
+	model := tblx.Table{
+		Title:   "Fixed column: 100% complete",
+		Columns: []tblx.Column{tblx.FixedColumn("HIDDEN HEADER", 4)},
+		Rows:    []tblx.Row{{"abcdefgh"}},
+		CLI:     tblx.CLITableHints{HideHeader: true},
+	}
+	lines := strings.Split(Render(model, Options{}), "\n")
+	if len(lines) < 4 || !strings.Contains(lines[1], model.Title) ||
+		!strings.Contains(lines[3], "abcd") || strings.Contains(lines[3], "efgh") {
+		t.Fatalf("title or fixed-width cell wrapped incorrectly: %q", lines)
+	}
+	model.Rows = nil
+	if got := Render(model, Options{}); got != model.Title {
+		t.Errorf("headerless table with no rows = %q, want %q", got, model.Title)
+	}
+}
+
+func TestRenderPlainTable(t *testing.T) {
+	model := tblx.Table{
+		Title:   "100% report",
+		Columns: []tblx.Column{tblx.TextColumn("NAME"), {Header: "SECRET", Hidden: true}, tblx.TextColumn("COUNT")},
+		Rows: []tblx.Row{
+			{tblx.Grey("a\tb"), "not shown", tblx.Cell{Value: 34, Text: "34%", Tone: tblx.ToneWarning}},
+			tblx.SeparatorRow(),
+			{"ragged"},
+		},
+		Footer: tblx.Row{"total", nil, 34},
+	}
+	options := Options{Plain: true, Color: true}
+	want := "100% report\nNAME\tCOUNT\na b\t34%\nragged\t\ntotal\t34"
+	if got := Render(model, options); got != want {
+		t.Fatalf("plain table = %q, want %q", got, want)
+	}
+	model.CLI.HideHeader = true
+	want = "100% report\na b\t34%\nragged\t\ntotal\t34"
+	if got := Render(model, options); got != want {
+		t.Errorf("headerless plain table = %q, want %q", got, want)
 	}
 }
 
@@ -155,7 +240,7 @@ func TestGoldenTableStyles(t *testing.T) {
 	model := tblx.Table{Title: "Style sample", Columns: []tblx.Column{tblx.LeftColumn("Left"), tblx.RightColumn("Right"), tblx.FixedColumn("Fixed", 8)}, Rows: []tblx.Row{{"alpha", "1", "▇▇"}, {"beta", "22", "▃"}, tblx.SeparatorRow(), {"total", "23", ""}}, Footer: tblx.Row{"", "23", ""}}
 	assertStyleGolden(t, "golden_style_opsctl.txt", Render(model, Options{Color: true}))
 	model.CLI.Style = string(tblx.StyleRounded)
-	assertStyleGolden(t, "golden_style_rounded.txt", Render(model, Options{Color: true}))
+	assertStyleGolden(t, "golden_style_rounded.txt", Render(model, Options{}))
 }
 
 func assertStyleGolden(t *testing.T, name, actual string) {

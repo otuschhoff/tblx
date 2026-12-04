@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.3.0] - 2026-12-04
+
+### Added
+
+- Render hierarchies with `tblx.Tree`, `tblx.TreeNode`, `cli.RenderTree`, and
+  `cli.RenderTreeTo` without importing go-pretty. Trees use Unicode branches by
+  default, support grey connectors and muted labels, and remove terminal control
+  characters from labels, titles, and notes before rendering.
+- Set `CLITableHints.HideHeader` to hide terminal headers without changing
+  column layout hints or export and GUI metadata.
+- Set `cli.Options.Plain` for borderless tab-separated tables or ASCII tree
+  branches. Plain output takes precedence over color.
+
+### Changed
+
+- Rounded tables use grey borders and separators when ANSI color is enabled,
+  without adding color to ordinary cell text.
+
+### Fixed
+
+- Render table titles literally, including `%`, and reserve enough display width
+  for the longest title line even when rows are narrow or headers are hidden.
+- Make ANSI golden tests independent of whether Windows CI provides a console.
+
 ## [0.2.1] - 2026-12-02
 
 ### Changed
@@ -29,4 +53,5 @@
   TypeScript drift.
 - Updated Excelize to address dependency security advisories.
 
+[0.3.0]: https://github.com/otuschhoff/tblx/tree/v0.3.0
 [0.2.1]: https://github.com/otuschhoff/tblx/tree/v0.2.1

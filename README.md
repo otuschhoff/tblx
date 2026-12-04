@@ -1,6 +1,6 @@
 # Tblx
 
-`tblx` provides a renderer-neutral `Table` for terminal rendering, GUI projection, exports, and view operations.
+`tblx` provides renderer-neutral tables for terminal rendering, GUI projection, exports, and view operations, and a tree model for terminal hierarchies.
 
 Requires Go 1.26 or later.
 
@@ -52,7 +52,24 @@ A nonempty view copies column, row, separator, and footer slices. Values referen
 
 New styled cells should use `Cell{Tone: ...}` instead of embedding ANSI escape sequences. The CLI maps tones to the existing colors, exports use clean display text, and the GUI projection carries explicit cell tones. ANSI-bearing strings remain supported so callers can migrate incrementally.
 
-With `cli.Options.Color` disabled, the CLI strips SGR sequences matched by `ansi.Pattern`. This does not strip arbitrary terminal control sequences and is not a sanitizer for untrusted terminal text.
+Rounded tables use grey borders and separators when `cli.Options.Color` is enabled and ANSI color is supported. Normal cell text is unaffected. With color disabled, bordered tables strip SGR sequences matched by `ansi.Pattern`, including pre-styled cell text. They do not strip arbitrary terminal control sequences and are not a sanitizer for untrusted terminal text.
+
+Set `table.CLI.HideHeader = true` to suppress the terminal header without changing column alignment, width hints, or export and GUI metadata. Titles are treated literally and reserve enough display width for their longest line. `cli.Options{Plain: true}` writes tab-separated display values without ANSI, borders, or separator rows. It honors hidden columns and headers, and replaces tabs and line breaks inside a field with spaces. Use the export package for data interchange rather than relying on this display format.
+
+Use `cli.RenderTree` or `cli.RenderTreeTo` for a terminal hierarchy without importing go-pretty:
+
+```go
+tree := tblx.Tree{Roots: []tblx.TreeNode{{
+    Label: "accounts",
+    Children: []tblx.TreeNode{
+        {Label: "primary"},
+        {Label: "mirror (reference)", Muted: true},
+    },
+}}}
+err := cli.RenderTreeTo(os.Stdout, tree, cli.Options{Color: true})
+```
+
+Trees use Unicode branches by default. `Plain: true` selects ASCII branches without changing label characters and overrides `Color`. Tree labels, titles, and notes are flattened to single lines and stripped of terminal control characters before styling.
 
 The root API accepts native `Table` and `Row` values. Callers still using go-pretty can migrate rows with `compat.FromPrettyRows` and row painters with `compat.RowPainterAdapter`. The adapter maps go-pretty colors to the native `Tone` set.
 

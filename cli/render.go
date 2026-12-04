@@ -1,9 +1,10 @@
-// Package cli renders renderer-neutral tables for terminal output.
+// Package cli renders renderer-neutral tables and trees for terminal output.
 package cli
 
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/jedib0t/go-pretty/v6/text"
@@ -15,26 +16,30 @@ import (
 )
 
 // Options controls terminal style and color. The zero value uses the model's
-// style and disables color.
+// style and strips SGR styling, including pre-styled cell text, using ansi.Pattern.
+// Bordered tables do not sanitize other terminal controls in caller-supplied text.
 type Options struct {
 	Style tblx.Style
 	Color bool
+	// Plain emits borderless tab-separated tables or ASCII tree branches, without color.
+	Plain bool
 }
 
 // DefaultTableStyle returns tblx's rounded layout without dividers between data rows.
 func DefaultTableStyle() table.Style {
-	style := table.StyleRounded
+	style := TableStyle(tblx.StyleRounded)
 	style.Name = "RoundedContinuous"
 	style.Options.SeparateRows = false
-	style.Color.Border = text.Colors{text.FgHiBlack}
-	style.Color.Separator = text.Colors{text.FgHiBlack}
 	return style
 }
 
 // TableStyle maps a tblx style to go-pretty, falling back to DefaultTableStyle.
 func TableStyle(style tblx.Style) table.Style {
 	if style == tblx.StyleRounded {
-		return table.StyleRounded
+		rounded := table.StyleRounded
+		rounded.Color.Border = text.Colors{text.FgHiBlack}
+		rounded.Color.Separator = rounded.Color.Border
+		return rounded
 	}
 	return DefaultTableStyle()
 }
@@ -64,6 +69,9 @@ func ColumnLayout(model tblx.Table) []table.ColumnConfig {
 
 // Render returns the terminal representation without writing it.
 func Render(model tblx.Table, options Options) string {
+	if options.Plain {
+		return renderPlainTable(model)
+	}
 	style := tblx.Style(model.CLI.Style)
 	if options.Style != tblx.StyleDefault {
 		style = options.Style
@@ -73,11 +81,12 @@ func Render(model tblx.Table, options Options) string {
 	if !options.Color && ansi.Pattern != nil && ansi.Pattern.String() == sgr.Pattern {
 		tableStyle.Color = table.ColorOptions{}
 	}
-	writer.SetStyle(tableStyle)
 	if model.Title != "" {
-		writer.SetTitle(model.Title)
+		tableStyle.Size.WidthMin = max(tableStyle.Size.WidthMin, titleWidth(model.Title, tableStyle))
+		writer.SetTitle("%s", model.Title)
 	}
-	if len(model.Columns) > 0 {
+	writer.SetStyle(tableStyle)
+	if len(model.Columns) > 0 && !model.CLI.HideHeader {
 		writer.AppendHeader(table.Row(tblx.HeaderRow(model.Columns)))
 	}
 	for _, row := range model.Rows {
@@ -101,10 +110,25 @@ func Render(model tblx.Table, options Options) string {
 		})
 	}
 	rendered := writer.Render()
+	if rendered == "" {
+		rendered = model.Title
+	}
 	if !options.Color {
 		return ansi.Strip(rendered)
 	}
 	return rendered
+}
+
+func titleWidth(title string, style table.Style) int {
+	width := 0
+	for line := range strings.SplitSeq(title, "\n") {
+		width = max(width, text.StringWidthWithoutEscSequences(line))
+	}
+	width += text.StringWidthWithoutEscSequences(style.Box.PaddingLeft + style.Box.PaddingRight)
+	if style.Options.DrawBorder {
+		width += text.StringWidthWithoutEscSequences(style.Box.Left + style.Box.Right)
+	}
+	return width
 }
 
 // RenderTo writes the rendered table and discards write errors for compatibility.
