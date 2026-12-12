@@ -63,3 +63,38 @@ func TestCellBoldAndUnderlineRenderWithLegacyANSI(t *testing.T) {
 		t.Fatalf("bold/underline cell = %q", rendered)
 	}
 }
+
+func TestCellSpansRenderAcrossColorPlainAndExport(t *testing.T) {
+	cell := tblx.SpanCell(
+		tblx.Span{Text: "res_"},
+		tblx.Span{Text: "indigo", Tone: tblx.ToneInfo},
+		tblx.Span{Text: " (Groups)", Tone: tblx.ToneMuted},
+	)
+	if got := cell.TextValue(); got != "res_indigo (Groups)" {
+		t.Fatalf("TextValue() = %q, want %q", got, "res_indigo (Groups)")
+	}
+	model := tblx.Table{
+		Columns: tblx.TextColumns("NAME"),
+		Rows:    []tblx.Row{{cell}},
+	}
+	colored := cli.Render(model, cli.Options{Color: true})
+	wantColored := "res_" + tblx.Cyan("indigo") + tblx.Grey(" (Groups)")
+	if !strings.Contains(colored, wantColored) {
+		t.Fatalf("colored render missing %q in %q", wantColored, colored)
+	}
+	nocolor := cli.Render(model, cli.Options{Color: false})
+	if strings.Contains(nocolor, "\x1b[") || !strings.Contains(nocolor, "res_indigo (Groups)") {
+		t.Fatalf("nocolor render unexpected: %q", nocolor)
+	}
+	plain := cli.Render(model, cli.Options{Plain: true})
+	if strings.Contains(plain, "\x1b[") || !strings.Contains(plain, "res_indigo (Groups)") {
+		t.Fatalf("plain render unexpected: %q", plain)
+	}
+	data := export.DataFor(model)
+	if data.Rows[0][0] != "res_indigo (Groups)" {
+		t.Fatalf("export plain row = %q", data.Rows[0][0])
+	}
+	if data.RawRows[0][0] != wantColored {
+		t.Fatalf("export raw row = %q, want %q", data.RawRows[0][0], wantColored)
+	}
+}

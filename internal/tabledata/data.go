@@ -112,14 +112,35 @@ func Text(value any) string {
 }
 
 // StyledCell applies a typed cell's terminal styles to its formatted text.
+// When Cell.Spans is populated and Cell.Text is empty, each span is styled
+// independently (inheriting the cell's Tone/Bold/Underline when unset).
 func StyledCell(cell tblx.Cell, text string) string {
-	if cell.Bold {
+	if len(cell.Spans) > 0 && cell.Text == "" {
+		var out strings.Builder
+		out.Grow(len(text))
+		for _, span := range cell.Spans {
+			if span.Text == "" {
+				continue
+			}
+			tone := span.Tone
+			if tone == tblx.ToneDefault {
+				tone = cell.Tone
+			}
+			out.WriteString(applyTextStyle(span.Text, tone, span.Bold || cell.Bold, span.Underline || cell.Underline))
+		}
+		return out.String()
+	}
+	return applyTextStyle(text, cell.Tone, cell.Bold, cell.Underline)
+}
+
+func applyTextStyle(text string, tone tblx.Tone, bold, underline bool) string {
+	if bold {
 		text = sgr.Emphasize(text)
 	}
-	if cell.Underline {
+	if underline {
 		text = sgr.Color(sgr.Underline, text)
 	}
-	switch cell.Tone {
+	switch tone {
 	case tblx.ToneMuted:
 		return sgr.Color(sgr.Grey, text)
 	case tblx.ToneEmphasis:

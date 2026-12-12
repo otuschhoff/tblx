@@ -2,6 +2,7 @@ package tblx
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -75,21 +76,55 @@ type GraphHints struct {
 	Width    int
 }
 
-// Cell separates the typed Value used for sorting from its optional display Text and styling.
-// A zero Cell displays an empty string.
+// Span is a styled inline text fragment inside a Cell.
+// Renderers style each span independently when rich output is enabled and
+// concatenate their Text in plain or tabular exports.
+type Span struct {
+	Text      string
+	Tone      Tone
+	Bold      bool
+	Underline bool
+}
+
+// Cell separates the typed Value used for sorting from its optional display Text,
+// inline Spans, and styling. A zero Cell displays an empty string.
 type Cell struct {
 	Value     any
 	Text      string
+	Spans     []Span
 	Tone      Tone
 	Bold      bool
 	Underline bool
 	Link      string
 }
 
-// TextValue returns nonempty Text when supplied, otherwise a display string for Value.
+// StyledCell builds a text Cell with a semantic Tone.
+func StyledCell(text string, tone Tone) Cell {
+	return Cell{Text: text, Tone: tone}
+}
+
+// SpanCell builds a Cell composed of independently styled inline Spans.
+func SpanCell(spans ...Span) Cell {
+	return Cell{Spans: spans}
+}
+
+// TextValue returns nonempty Text when supplied, concatenated Spans when present,
+// otherwise a display string for Value.
 func (cell Cell) TextValue() string {
 	if cell.Text != "" {
 		return cell.Text
+	}
+	if len(cell.Spans) > 0 {
+		total := 0
+		for _, span := range cell.Spans {
+			total += len(span.Text)
+		}
+		var out strings.Builder
+		out.Grow(total)
+		for _, span := range cell.Spans {
+			out.WriteString(span.Text)
+		}
+		return out.String()
 	}
 	if cell.Value == nil {
 		return ""

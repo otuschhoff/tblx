@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.0] - 2026-12-12
+
+### Added
+
+- Support descriptive inline cell styling via `tblx.Span`, `tblx.Cell.Spans`,
+  `tblx.StyledCell`, and `tblx.SpanCell`. Terminal and HTML renderers style
+  each span according to its semantic `Tone` / `Bold` / `Underline` (inheriting
+  enclosing cell styling when unset), while plain terminal and tabular exports
+  concatenate span text without ANSI sequences.
+
 ## [0.4.0] - 2026-12-04
 
 ### Added
