@@ -134,26 +134,31 @@ func StyledCell(cell tblx.Cell, text string) string {
 }
 
 func applyTextStyle(text string, tone tblx.Tone, bold, underline bool) string {
+	if tone == tblx.ToneEmphasis {
+		return sgr.Emphasize(text)
+	}
+	var prefix strings.Builder
 	if bold {
-		text = sgr.Emphasize(text)
+		prefix.WriteString(sgr.Bold)
 	}
 	if underline {
-		text = sgr.Color(sgr.Underline, text)
+		prefix.WriteString(sgr.Underline)
 	}
 	switch tone {
 	case tblx.ToneMuted:
-		return sgr.Color(sgr.Grey, text)
-	case tblx.ToneEmphasis:
-		return sgr.Emphasize(text)
+		prefix.WriteString(sgr.Grey)
 	case tblx.ToneInfo:
-		return sgr.Color(sgr.Cyan, text)
+		prefix.WriteString(sgr.Cyan)
 	case tblx.ToneSuccess:
-		return sgr.Color(sgr.Green, text)
+		prefix.WriteString(sgr.Green)
 	case tblx.ToneWarning:
-		return sgr.Color(sgr.Yellow, text)
+		prefix.WriteString(sgr.Yellow)
 	case tblx.ToneCritical:
-		return sgr.Color(sgr.Red, text)
-	default:
+		prefix.WriteString(sgr.Red)
+	case tblx.ToneDefault, tblx.ToneEmphasis:
+	}
+	if prefix.Len() == 0 {
 		return text
 	}
+	return prefix.String() + text + sgr.Reset
 }

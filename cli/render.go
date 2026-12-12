@@ -52,17 +52,23 @@ func ColumnLayout(model tblx.Table) []table.ColumnConfig {
 		if align == tblx.AlignAuto && column.Kind != tblx.KindText {
 			align = tabledata.EffectiveAlign(column)
 		}
-		if align == tblx.AlignAuto && column.CLI.AlignHeader == tblx.AlignAuto && column.CLI.WidthMin == 0 && column.CLI.WidthMax == 0 && !column.Hidden {
+		if align == tblx.AlignAuto && column.CLI.AlignHeader == tblx.AlignAuto &&
+			column.CLI.WidthMin == 0 && column.CLI.WidthMax == 0 &&
+			!column.CLI.SoftWrap && !column.Hidden {
 			continue
 		}
-		configs = append(configs, table.ColumnConfig{
+		cfg := table.ColumnConfig{
 			Number:      index + 1,
 			Align:       prettyAlign(align),
 			AlignHeader: prettyAlign(column.CLI.AlignHeader),
 			WidthMin:    column.CLI.WidthMin,
 			WidthMax:    column.CLI.WidthMax,
 			Hidden:      column.Hidden,
-		})
+		}
+		if column.CLI.SoftWrap {
+			cfg.WidthMaxEnforcer = text.WrapSoft
+		}
+		configs = append(configs, cfg)
 	}
 	return configs
 }

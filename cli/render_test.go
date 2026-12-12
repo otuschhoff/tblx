@@ -193,7 +193,7 @@ func TestDisplayRowPreservesNilRaggedAndTypedValues(t *testing.T) {
 		t.Fatalf("nil row = %#v", got)
 	}
 	row := tblx.Row{nil, 42, tblx.Cell{Value: 12, Text: "shown", Bold: true, Underline: true, Tone: tblx.ToneWarning}}
-	want := table.Row{nil, 42, tblx.Yellow(tblx.ANSIUnderline + tblx.Bold("shown") + tblx.ANSIReset)}
+	want := table.Row{nil, 42, tblx.ANSIBold + tblx.ANSIUnderline + tblx.ANSIYellow + "shown" + tblx.ANSIReset}
 	if got := displayRow(row); !reflect.DeepEqual(got, want) {
 		t.Errorf("display row = %#v, want %#v", got, want)
 	}

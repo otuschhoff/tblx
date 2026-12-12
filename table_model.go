@@ -58,6 +58,7 @@ type CLIColumnHints struct {
 	AlignHeader Align
 	WidthMin    int
 	WidthMax    int
+	SoftWrap    bool
 }
 
 // ExportColumnHints customizes presentation in export formats that support it.

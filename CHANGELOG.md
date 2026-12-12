@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.5.1] - 2026-12-12
+
+### Added
+
+- Add `SoftWrap bool` to `tblx.CLIColumnHints` so `cli.ColumnLayout` enables
+  word-boundary soft wrapping (`text.WrapSoft`) when `WidthMax` is set.
+
+### Fixed
+
+- Compose `Bold`, `Underline`, and `Tone` SGR prefixes cleanly in
+  `internal/tabledata.StyledCell` so `Bold: true` combined with a semantic
+  `Tone` (for example, bold `ToneSuccess`) emits bold + tone color with a single
+  reset instead of overriding foreground color with legacy `sgr.Emphasize`.
+  `ToneEmphasis` retains the legacy bold/underline/white styling.
+
 ## [0.5.0] - 2026-12-12
 
 ### Added

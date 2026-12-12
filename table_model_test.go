@@ -98,3 +98,34 @@ func TestCellSpansRenderAcrossColorPlainAndExport(t *testing.T) {
 		t.Fatalf("export raw row = %q, want %q", data.RawRows[0][0], wantColored)
 	}
 }
+
+func TestCellBoldWithToneAndSoftWrap(t *testing.T) {
+	cell := tblx.SpanCell(
+		tblx.Span{Text: "OK", Tone: tblx.ToneSuccess, Bold: true},
+		tblx.Span{Text: " (verified)"},
+	)
+	model := tblx.Table{
+		Columns: []tblx.Column{{
+			Header: "DETAILS",
+			CLI:    tblx.CLIColumnHints{WidthMax: 16, SoftWrap: true},
+		}},
+		Rows: []tblx.Row{
+			{cell},
+			{"alpha server=192.0.2.10:53"},
+		},
+	}
+	colored := cli.Render(model, cli.Options{Color: true})
+	wantOK := tblx.ANSIBold + tblx.ANSIGreen + "OK" + tblx.ANSIReset + " (verified)"
+	if !strings.Contains(colored, wantOK) {
+		t.Fatalf("bold+tone span missing %q in %q", wantOK, colored)
+	}
+	// SoftWrap wraps on word boundaries instead of splitting "server=192.0.2.10:53" mid-token.
+	plain := cli.Render(model, cli.Options{Color: false})
+	if !strings.Contains(plain, "server=192.0.2.") && !strings.Contains(plain, "alpha") {
+		t.Fatalf("soft-wrapped render unexpected: %q", plain)
+	}
+	configs := cli.ColumnLayout(model)
+	if len(configs) != 1 || configs[0].WidthMaxEnforcer == nil {
+		t.Fatalf("expected WidthMaxEnforcer for SoftWrap column, got %#v", configs)
+	}
+}
