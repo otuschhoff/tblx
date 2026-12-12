@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.2] - 2026-12-12
+
+### Fixed
+
+- Update `golang.org/x/net` (and transitive `golang.org/x/*` dependencies) to
+  resolve security advisories `GO-2026-7051` and `GO-2026-7052` while keeping
+  the `go 1.26.0` minimum.
+- Refresh CI to resolve the latest `1.26.x` Go patch (`check-latest: true`),
+  upgrade `govulncheck` to `v1.11.0`, and move GitHub Actions to Node 24 majors.
+
 ## [0.5.1] - 2026-12-12
 
 ### Added
@@ -93,6 +103,9 @@
   TypeScript drift.
 - Updated Excelize to address dependency security advisories.
 
+[0.5.2]: https://github.com/otuschhoff/tblx/tree/v0.5.2
+[0.5.1]: https://github.com/otuschhoff/tblx/tree/v0.5.1
+[0.5.0]: https://github.com/otuschhoff/tblx/tree/v0.5.0
 [0.4.0]: https://github.com/otuschhoff/tblx/tree/v0.4.0
 [0.3.0]: https://github.com/otuschhoff/tblx/tree/v0.3.0
 [0.2.1]: https://github.com/otuschhoff/tblx/tree/v0.2.1
