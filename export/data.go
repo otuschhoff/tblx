@@ -14,12 +14,13 @@ func firstTitleLine(title string) string {
 
 // Data holds the export projection with plain Rows and styled RawRows.
 type Data struct {
-	Title   string
-	Headers []string
-	Keys    []string
-	Rows    [][]string
-	RawRows [][]string
-	Columns []tblx.Column
+	Title     string
+	SheetName string
+	Headers   []string
+	Keys      []string
+	Rows      [][]string
+	RawRows   [][]string
+	Columns   []tblx.Column
 }
 
 // Keys derives unique keys from headers in order, using numbered fallbacks and suffixes.
@@ -41,37 +42,64 @@ func dataFor(model tblx.Table, styled bool) Data {
 		}
 	}
 	headers := tabledata.Headers(columns)
-	data := Data{Title: tblx.StripANSI(model.Title), Headers: headers, Keys: tabledata.Keys(headers, columns), Columns: columns}
-	if len(model.Rows) > 0 || len(model.Footer) > 0 {
-		capacity := len(model.Rows)
-		if len(model.Footer) > 0 {
-			capacity++
-		}
-		data.Rows = make([][]string, 0, capacity)
+	data := Data{
+		Title:     tblx.StripANSI(model.Title),
+		SheetName: tblx.StripANSI(model.Export.SheetName),
+		Headers:   headers,
+		Keys:      tabledata.Keys(headers, columns),
+		Columns:   columns,
+	}
+	rowCount := projectedRowCount(model)
+	if rowCount == 0 {
+		return data
+	}
+	width := len(visible)
+	data.Rows = make([][]string, 0, rowCount)
+	cleanSlab := make([]string, rowCount*width)
+	var rawSlab []string
+	if styled {
+		data.RawRows = make([][]string, 0, rowCount)
+		rawSlab = make([]string, rowCount*width)
+	}
+	emitRow := func(row tblx.Row) {
+		clean := cleanSlab[:width:width]
+		cleanSlab = cleanSlab[width:]
+		var raw []string
 		if styled {
-			data.RawRows = make([][]string, 0, capacity)
+			raw = rawSlab[:width:width]
+			rawSlab = rawSlab[width:]
+		}
+		fillProjectedRow(row, visible, clean, raw)
+		data.Rows = append(data.Rows, clean)
+		if styled {
+			data.RawRows = append(data.RawRows, raw)
 		}
 	}
 	for _, row := range model.Rows {
 		if !tblx.IsSeparatorRow(row) {
-			data.appendProjectedRow(row, visible, styled)
+			emitRow(row)
 		}
 	}
 	if len(model.Footer) > 0 {
-		data.appendProjectedRow(model.Footer, visible, styled)
-	}
-	if len(data.Rows) == 0 {
-		data.Rows, data.RawRows = nil, nil
+		emitRow(model.Footer)
 	}
 	return data
 }
 
-func (data *Data) appendProjectedRow(row tblx.Row, visible []int, styled bool) {
-	clean := make([]string, len(visible))
-	var raw []string
-	if styled {
-		raw = make([]string, len(visible))
+func projectedRowCount(model tblx.Table) int {
+	count := 0
+	for _, row := range model.Rows {
+		if !tblx.IsSeparatorRow(row) {
+			count++
+		}
 	}
+	if len(model.Footer) > 0 {
+		count++
+	}
+	return count
+}
+
+func fillProjectedRow(row tblx.Row, visible []int, clean, raw []string) {
 	for index, source := range visible {
 		if source >= len(row) {
 			continue
@@ -83,15 +111,11 @@ func (data *Data) appendProjectedRow(row tblx.Row, visible []int, styled bool) {
 			raw[index] = styledText(value, text)
 		}
 	}
-	if raw != nil {
-		data.RawRows = append(data.RawRows, raw)
-	}
-	data.Rows = append(data.Rows, clean)
 }
 
 func styledText(value any, text string) string {
 	if value == nil {
-		return "<nil>"
+		return tabledata.RawText(nil)
 	}
 	if cell, ok := value.(tblx.Cell); ok {
 		return tabledata.StyledCell(cell, text)

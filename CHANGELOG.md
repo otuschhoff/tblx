@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.5.3] - 2026-12-13
+
+### Added
+
+- Add `tblx.SanitizeANSI`, `ansi.Sanitize`, and `cli.Options.Sanitize` to strip
+  non-SGR CSI/OSC escape sequences, C0/C1 control characters, and Unicode Bidi
+  controls while preserving numeric SGR styling and newlines.
+- Add `export.Options.NeutralizeCSVFormulas` for opt-in formula neutralization
+  in file-based CSV exports, and honor `Table.Export.BaseName`,
+  `Table.Export.SheetName`, and `Column.Export.Width` fallbacks in exports.
+- Add sentinel errors `tblx.ErrUnknownColumn` (`view.ErrUnknownColumn`) and
+  `export.ErrUnsupportedFormat`, plus `output.Collector.PrintChecked`.
+
+### Changed
+
+- Reduce heap allocations across `export.DataFor` (`-61%` allocs/op), JSON and
+  JSONL file exports (`-85%` and `-83%` allocs/op, `-75%` bytes/op at 10,000
+  rows), CSV and HTML file exports (`-34%` and `-50%` allocs/op), `StyledCell`
+  SGR composition, `EncodeXLSX` cell encoding, `cli.Render` row painting, and
+  `cli.RenderTree` indentation.
+
+### Fixed
+
+- Bound actual decompressed XML stream bytes in `export.ReadXLSX` against
+  archives with spoofed `UncompressedSize64` headers.
+- Strip executable browser URI schemes (`javascript:`, `vbscript:`, `data:`) in
+  `guimodel.PayloadFor` and `guimodel.Payload.Table()`, and preserve `nil`
+  `Footer` slices across GUI round-trips.
+- Validate true-color RGB channels (`0..255`) and guard `nil` regexp patterns in
+  `StripANSI` / `ANSIToHTML`.
+- Return timestamp/number validation errors before `MaxCSVCellBytes` checks in
+  `export.EncodeCSV`, check worksheet filter coordinate errors in XLSX exports,
+  and align CSV file creation permissions with `exportFileMode` (`0644`).
+- Format raw `time.Time` and `time.Duration` values consistently across CLI,
+  view, export, and GUI adapters, and classify explicit `KindGraph` columns in
+  HTML exports without misclassifying non-graph fixed-width columns.
+
 ## [0.5.2] - 2026-12-12
 
 ### Fixed
@@ -66,7 +103,8 @@
 ### Changed
 
 - Rounded tables use grey borders and separators when ANSI color is enabled,
-  without adding color to ordinary cell text.
+  wit3]: https://github.com/otuschhoff/tblx/tree/v0.5.3
+[0.5.hout adding color to ordinary cell text.
 
 ### Fixed
 
@@ -103,6 +141,7 @@
   TypeScript drift.
 - Updated Excelize to address dependency security advisories.
 
+[0.5.3]: https://github.com/otuschhoff/tblx/tree/v0.5.3
 [0.5.2]: https://github.com/otuschhoff/tblx/tree/v0.5.2
 [0.5.1]: https://github.com/otuschhoff/tblx/tree/v0.5.1
 [0.5.0]: https://github.com/otuschhoff/tblx/tree/v0.5.0

@@ -3,6 +3,7 @@ package export
 import (
 	"archive/zip"
 	"bytes"
+	"compress/flate"
 	"context"
 	"crypto/sha256"
 	"encoding/csv"
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -164,16 +166,72 @@ func TestEncodeXLSXTextAndArchiveLimits(t *testing.T) {
 
 func TestEncodeTimestampOutsideExcelRange(t *testing.T) {
 	for _, year := range []int{1899, 10000} {
-		t.Run(fmt.Sprint(year), func(t *testing.T) {
+		t.Run(strconv.Itoa(year), func(t *testing.T) {
 			date := Value{Kind: KindTimestamp, Time: time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC)}
 			sheet := Sheet{Rows: slices.Values([][]Value{{date}})}
 			if err := EncodeCSV(t.Context(), io.Discard, sheet, EncodeOptions{}); err == nil {
 				t.Error("CSV accepted an out-of-range timestamp")
 			}
+			// A small MaxCSVCellBytes must still surface the invalid timestamp error rather than ErrLimit.
+			if err := EncodeCSV(t.Context(), io.Discard, sheet, EncodeOptions{MaxCSVCellBytes: 8}); err == nil || errors.Is(err, ErrLimit) {
+				t.Errorf("CSV invalid timestamp with tight cell limit = %v, want range error", err)
+			}
 			if err := EncodeXLSX(t.Context(), io.Discard, []Sheet{sheet}, EncodeOptions{}); err == nil {
 				t.Error("XLSX accepted an out-of-range timestamp")
 			}
 		})
+	}
+}
+
+func TestReadXLSXRejectsSpoofedUncompressedSizeAndStreamOverflow(t *testing.T) {
+	remaining := int64(16)
+	bounded := &byteBudgetReader{
+		reader:    strings.NewReader(strings.Repeat("x", 32)),
+		remaining: &remaining,
+	}
+	if _, err := io.ReadAll(bounded); !errors.Is(err, ErrLimit) {
+		t.Fatalf("byteBudgetReader overflow error = %v, want ErrLimit", err)
+	}
+
+	var deflated bytes.Buffer
+	compressor, err := flate.NewWriter(&deflated, flate.BestSpeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := `<worksheet xmlns="` + spreadsheetNS + `"><sheetData>` + strings.Repeat(" ", 4096) + `</sheetData></worksheet>`
+	if _, err := io.WriteString(compressor, payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := compressor.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	var archiveBuf bytes.Buffer
+	writer := zip.NewWriter(&archiveBuf)
+	workbookEntry, err := writer.Create("xl/workbook.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(workbookEntry, `<workbook xmlns="`+spreadsheetNS+`"><sheets><sheet name="Bomb" sheetId="1" r:id="rId1"/></sheets></workbook>`); err != nil {
+		t.Fatal(err)
+	}
+	rawSheet, err := writer.CreateRaw(&zip.FileHeader{
+		Name:               "xl/worksheets/sheet1.xml",
+		Method:             zip.Deflate,
+		CompressedSize64:   uint64(deflated.Len()),
+		UncompressedSize64: 16,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := rawSheet.Write(deflated.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ReadXLSXBytes(archiveBuf.Bytes()); err == nil {
+		t.Fatal("ReadXLSXBytes accepted an archive with a spoofed UncompressedSize64 header")
 	}
 }
 
@@ -187,7 +245,7 @@ func TestEncodeXLSXCancellationDoesNotFinalize(t *testing.T) {
 			if output.Len() > 0 {
 				cancel()
 			}
-			label := fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprint(index))))
+			label := fmt.Sprintf("%x", sha256.Sum256([]byte(strconv.Itoa(index))))
 			yielded++
 			if !yield([]Value{{Kind: KindText, Text: label}}) {
 				return

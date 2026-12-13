@@ -90,8 +90,9 @@ type Payload struct {
 
 // PayloadFor creates a v1 payload with independent slices and graph metadata.
 // It converts included cells to plain display text, skips hidden columns and separators,
-// and resolves row tones during projection. It does not retain typed values, callbacks,
-// or presentation hints that the wire format cannot represent.
+// normalizes invalid UTF-8 in links, strips executable browser link schemes
+// (javascript:, vbscript:, and data:), and resolves row tones during projection.
+// It does not retain typed values, callbacks, or presentation hints that the wire format cannot represent.
 func PayloadFor(model tblx.Table) Payload {
 	model, rowTones := visibleTable(model)
 	headers := tabledata.Headers(model.Columns)
@@ -138,13 +139,53 @@ func payloadCellMetadata(model tblx.Table, rowTones []tblx.Tone) ([][]Tone, [][]
 func cellMetadata(row tblx.Row, index int, fallback Tone) (Tone, string) {
 	if index < len(row) {
 		if cell, ok := row[index].(tblx.Cell); ok {
+			link := sanitizeCellLink(cell.Link)
 			if tone := payloadTone(cell.Tone); tone != ToneDefault {
-				return tone, cell.Link
+				return tone, link
 			}
-			return fallback, cell.Link
+			return fallback, link
 		}
 	}
 	return fallback, ""
+}
+
+func sanitizeCellLink(link string) string {
+	if link == "" {
+		return ""
+	}
+	link = tabledata.ValidUTF8(link)
+	if hasUnsafeLinkScheme(link) {
+		return ""
+	}
+	return link
+}
+
+func hasUnsafeLinkScheme(link string) bool {
+	var scheme [len("javascript")]byte
+	length := 0
+	for index := range len(link) {
+		ch := link[index]
+		if ch <= ' ' {
+			continue
+		}
+		if ch == ':' {
+			switch string(scheme[:length]) {
+			case "javascript", "vbscript", "data":
+				return true
+			default:
+				return false
+			}
+		}
+		if ch == '/' || ch == '?' || ch == '#' || length == len(scheme) {
+			return false
+		}
+		if ch >= 'A' && ch <= 'Z' {
+			ch += 'a' - 'A'
+		}
+		scheme[length] = ch
+		length++
+	}
+	return false
 }
 
 func setMetadata[Value ~string](matrix *[][]Value, height, width, row, column int, value Value) {
@@ -186,9 +227,12 @@ func (payload Payload) Table() tblx.Table {
 	for rowIndex, values := range payload.Rows {
 		rows[rowIndex] = payloadRow(values, payload.CellTones, payload.CellLinks, rowIndex)
 	}
-	footer := make(tblx.Row, len(payload.Footer))
-	for index, value := range payload.Footer {
-		footer[index] = value
+	var footer tblx.Row
+	if len(payload.Footer) > 0 {
+		footer = make(tblx.Row, len(payload.Footer))
+		for index, value := range payload.Footer {
+			footer[index] = value
+		}
 	}
 	return tblx.Table{Title: payload.Title, Columns: columns, Rows: rows, Footer: footer}
 }
@@ -318,15 +362,7 @@ func payloadTone(tone tblx.Tone) Tone {
 }
 
 func payloadAlign(align tblx.Align, kind Kind) Align {
-	if align == tblx.AlignAuto {
-		switch kind {
-		case KindNumber, KindBytes, KindPercent, KindDuration:
-			align = tblx.AlignRight
-		default:
-			align = tblx.AlignLeft
-		}
-	}
-	switch align {
+	switch tabledata.ResolveAlign(align, coreKind(kind)) {
 	case tblx.AlignRight:
 		return AlignRight
 	case tblx.AlignCenter:
@@ -389,7 +425,7 @@ func payloadRow(values []string, tones [][]Tone, links [][]string, rowIndex int)
 		}
 		var link string
 		if rowIndex < len(links) && columnIndex < len(links[rowIndex]) {
-			link = links[rowIndex][columnIndex]
+			link = sanitizeCellLink(links[rowIndex][columnIndex])
 		}
 		if tone != ToneDefault || link != "" {
 			row[columnIndex] = tblx.Cell{Text: value, Tone: tblx.Tone(tone), Link: link}

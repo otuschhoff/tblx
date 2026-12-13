@@ -231,6 +231,31 @@ func TestRenderToCheckedDetectsShortWriteAndSkipsEmpty(t *testing.T) {
 	}
 }
 
+func TestRenderSanitizeStripsNonSGRControlsAndBidi(t *testing.T) {
+	model := tblx.Table{
+		Title:   "Unsafe\rTitle\x1b[2J\u202e",
+		Columns: []tblx.Column{{Header: "COL\x1b]52;c;YWJj\a\u202e"}},
+		Rows: []tblx.Row{
+			{"\x1b[32msafe\x1b[0m\x1b[2J\u202e"},
+			{tblx.SpanCell(tblx.Span{Text: "span\x1b]0;title\a\u202e", Tone: tblx.ToneInfo})},
+		},
+		Footer: tblx.Row{"foot\x1b[2K\u202e"},
+	}
+	colored := Render(model, Options{Color: true, Sanitize: true})
+	for _, forbidden := range []string{"\x1b[2J", "\x1b[2K", "\x1b]", "\u202e", "\r"} {
+		if strings.Contains(colored, forbidden) {
+			t.Errorf("sanitized colored render still contains %q: %q", forbidden, colored)
+		}
+	}
+	if !strings.Contains(colored, "\x1b[32msafe\x1b[0m") || !strings.Contains(colored, tblx.Cyan("span")) {
+		t.Errorf("sanitized colored render lost SGR styling: %q", colored)
+	}
+	plain := Render(model, Options{Color: false, Sanitize: true})
+	if strings.ContainsRune(plain, '\x1b') || strings.ContainsRune(plain, '\u202e') {
+		t.Errorf("sanitized non-color render retained escape or bidi controls: %q", plain)
+	}
+}
+
 func TestGoldenTableStyles(t *testing.T) {
 	if text.FgHiBlack.Sprint("probe") == "probe" {
 		text.EnableColors()

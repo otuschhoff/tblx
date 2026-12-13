@@ -12,9 +12,13 @@ import (
 )
 
 const (
-	maxSheetRows       = 1_048_576
-	maxSheetColumns    = 16_384
-	defaultEncodeBytes = 64 << 20
+	maxSheetRows           = 1_048_576
+	maxSheetColumns        = 16_384
+	defaultEncodeBytes     = 64 << 20
+	defaultMaxCells        = 1_000_000
+	defaultMaxCSVCellBytes = 1 << 20
+	minSpreadsheetYear     = 1900
+	maxSpreadsheetYear     = 9999
 )
 
 // ErrLimit indicates that a configured or spreadsheet format limit was exceeded.
@@ -23,6 +27,7 @@ var ErrLimit = errors.New("spreadsheet export limit exceeded")
 // ValueKind identifies the active field of a Value. Its zero value is blank.
 type ValueKind uint8
 
+// Supported spreadsheet cell value kinds.
 const (
 	KindBlank ValueKind = iota
 	KindText
@@ -73,10 +78,10 @@ func (options EncodeOptions) defaults() EncodeOptions {
 		options.MaxColumns = maxSheetColumns
 	}
 	if options.MaxCells <= 0 {
-		options.MaxCells = 1_000_000
+		options.MaxCells = defaultMaxCells
 	}
 	if options.MaxCSVCellBytes <= 0 {
-		options.MaxCSVCellBytes = 1 << 20
+		options.MaxCSVCellBytes = defaultMaxCSVCellBytes
 	}
 	return options
 }
@@ -160,7 +165,7 @@ func finiteDecimal(value float64) (string, error) {
 
 func spreadsheetTime(value time.Time) (time.Time, error) {
 	value = value.UTC()
-	if value.Year() < 1900 || value.Year() > 9999 {
+	if value.Year() < minSpreadsheetYear || value.Year() > maxSpreadsheetYear {
 		return time.Time{}, errors.New("spreadsheet timestamp UTC year must be within 1900-9999")
 	}
 	return value, nil

@@ -29,12 +29,15 @@ const (
 
 // Supported export encodings.
 const (
-	CSV   Format = "csv"
-	JSON  Format = "json"
-	JSONL Format = "jsonl"
-	HTML  Format = "html"
-	XLSX  Format = "xlsx"
+	CSV   Format = tablecmd.CSV
+	JSON  Format = tablecmd.JSON
+	JSONL Format = tablecmd.JSONL
+	HTML  Format = tablecmd.HTML
+	XLSX  Format = tablecmd.XLSX
 )
+
+// ErrUnsupportedFormat indicates that an export format is not supported.
+var ErrUnsupportedFormat = errors.New("unsupported table export format")
 
 // Formats controls the order of supported formats for exports and export flags.
 // Unsupported entries are ignored. Do not modify Formats during concurrent use.
@@ -63,15 +66,17 @@ func (format Format) Usage() string {
 
 // Options selects export destinations. Blank fields disable their format, so the
 // zero value requests no writes. "auto" derives a filename from BaseName and the time.
+// NeutralizeCSVFormulas prefixes formula-like CSV headers and cells with a leading apostrophe.
 // A non-nil HTMLTheme must contain trusted CSS values.
 type Options struct {
-	BaseName  string
-	CSV       string
-	JSON      string
-	JSONL     string
-	HTML      string
-	XLSX      string
-	HTMLTheme *HTMLTheme
+	BaseName              string
+	CSV                   string
+	JSON                  string
+	JSONL                 string
+	HTML                  string
+	XLSX                  string
+	NeutralizeCSVFormulas bool
+	HTMLTheme             *HTMLTheme
 }
 
 // Requested returns enabled, supported formats in Formats order, or nil if none are enabled.
@@ -140,20 +145,17 @@ func requestedExports(options Options) []exportRequest {
 }
 
 func target(options *Options, format Format) *string {
-	switch format {
-	case CSV:
-		return &options.CSV
-	case JSON:
-		return &options.JSON
-	case JSONL:
-		return &options.JSONL
-	case HTML:
-		return &options.HTML
-	case XLSX:
-		return &options.XLSX
-	default:
-		return nil
+	return tablecmd.FormatTarget(string(format), &options.CSV, &options.JSON, &options.JSONL, &options.HTML, &options.XLSX)
+}
+
+func effectiveBaseName(options Options, models []tblx.Table) string {
+	if strings.TrimSpace(options.BaseName) != "" {
+		return options.BaseName
 	}
+	if len(models) == 1 {
+		return models[0].Export.BaseName
+	}
+	return ""
 }
 
 func writeTableModels(models []tblx.Table, options Options, announcements io.Writer) error {
@@ -161,6 +163,7 @@ func writeTableModels(models []tblx.Table, options Options, announcements io.Wri
 	if len(requests) == 0 || len(models) == 0 {
 		return nil
 	}
+	baseName := effectiveBaseName(options, models)
 	tables := make([]Data, 0, len(models))
 	styled := slices.ContainsFunc(requests, func(request exportRequest) bool { return request.format == HTML })
 	rows := 0
@@ -170,8 +173,8 @@ func writeTableModels(models []tblx.Table, options Options, announcements io.Wri
 		rows += len(data.Rows)
 	}
 	for _, request := range requests {
-		path := ResolvePath(request.path, options.BaseName, request.format)
-		written, err := writeExport(path, request.format, tables, options)
+		path := ResolvePath(request.path, baseName, request.format)
+		written, err := writeExport(path, request.format, tables, baseName, options)
 		if err != nil {
 			return err
 		}
@@ -189,7 +192,7 @@ func writeTableModels(models []tblx.Table, options Options, announcements io.Wri
 	return nil
 }
 
-func writeExport(path string, format Format, tables []Data, options Options) ([]string, error) {
+func writeExport(path string, format Format, tables []Data, baseName string, options Options) ([]string, error) {
 	if directory := filepath.Dir(path); directory != "" && directory != "." {
 		if err := os.MkdirAll(directory, exportDirMode); err != nil {
 			return nil, fmt.Errorf("create export dir for %s: %w", path, err)
@@ -197,17 +200,17 @@ func writeExport(path string, format Format, tables []Data, options Options) ([]
 	}
 	switch format {
 	case CSV:
-		return writeCSV(path, tables)
+		return writeCSV(path, tables, options.NeutralizeCSVFormulas)
 	case JSON:
 		return []string{path}, writeJSON(path, tables)
 	case JSONL:
 		return []string{path}, writeJSONL(path, tables)
 	case HTML:
-		return []string{path}, writeHTML(path, tables, options.BaseName, htmlTheme(options))
+		return []string{path}, writeHTML(path, tables, baseName, htmlTheme(options))
 	case XLSX:
 		return []string{path}, writeXLSX(path, tables)
 	default:
-		return nil, fmt.Errorf("unsupported table export format %q", format)
+		return nil, fmt.Errorf("%w %q", ErrUnsupportedFormat, format)
 	}
 }
 

@@ -2,6 +2,7 @@ package tblx
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -10,6 +11,9 @@ import (
 	"github.com/otuschhoff/tblx/internal/sgr"
 	"github.com/otuschhoff/tblx/internal/tablecmd"
 )
+
+// ErrUnknownColumn indicates that a view option referenced a nonexistent column name.
+var ErrUnknownColumn = errors.New("unknown column")
 
 var columnNameSeparators = strings.NewReplacer("_", " ", "-", " ")
 
@@ -69,7 +73,7 @@ func (model Table) resolveColumnNames(names []string, flag string) ([]int, error
 		}
 		matches, ok := indexes[name]
 		if !ok {
-			return nil, fmt.Errorf("--%s %q: unknown column; available columns: %s", flag, strings.TrimSpace(raw), strings.Join(model.columnNames(), ", "))
+			return nil, fmt.Errorf("--%s %q: %w; available columns: %s", flag, strings.TrimSpace(raw), ErrUnknownColumn, strings.Join(model.columnNames(), ", "))
 		}
 		for _, index := range matches {
 			if _, ok := seen[index]; ok {
@@ -123,7 +127,11 @@ func (model Table) resolveSortKeys(terms []string) ([]sortKey, error) {
 				continue
 			}
 			seen[index] = struct{}{}
-			keys = append(keys, sortKey{index: index, descending: explicit && descending || !explicit && model.columnIsNumeric(index)})
+			desc := descending
+			if !explicit {
+				desc = model.columnIsNumeric(index)
+			}
+			keys = append(keys, sortKey{index: index, descending: desc})
 		}
 	}
 	return keys, nil
@@ -141,7 +149,7 @@ func (model Table) columnIsNumeric(index int) bool {
 		}
 	}
 	populated := 0
-	plainIntegers := ANSIPattern != nil && ANSIPattern.String() == sgr.Pattern
+	plainIntegers := sgr.IsDefaultPattern(ANSIPattern)
 	for _, row := range model.Rows {
 		if IsSeparatorRow(row) {
 			break

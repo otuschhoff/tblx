@@ -16,14 +16,18 @@ func csvPath(path string, data Data, index, total int) string {
 		return path
 	}
 	directory := strings.TrimSuffix(path, filepath.Ext(path))
-	label := strings.TrimSpace(csvFilenameReplacer.Replace(SheetName(data.Title)))
+	source := data.Title
+	if strings.TrimSpace(data.SheetName) != "" {
+		source = data.SheetName
+	}
+	label := strings.TrimSpace(csvFilenameReplacer.Replace(SheetName(source)))
 	if label == "" || label == defaultSheetName {
 		label = fmt.Sprintf("table %d", index+1)
 	}
 	return filepath.Join(directory, fmt.Sprintf("%02d %s.csv", index+1, label))
 }
 
-func writeCSV(path string, tables []Data) ([]string, error) {
+func writeCSV(path string, tables []Data, neutralize bool) ([]string, error) {
 	var written []string
 	for index, data := range tables {
 		tablePath := csvPath(path, data, index, len(tables))
@@ -32,11 +36,11 @@ func writeCSV(path string, tables []Data) ([]string, error) {
 				return nil, fmt.Errorf("create CSV export dir %s: %w", directory, err)
 			}
 		}
-		file, err := os.Create(tablePath)
+		file, err := os.OpenFile(tablePath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, exportFileMode)
 		if err != nil {
 			return nil, fmt.Errorf("write CSV export %q: %w", tablePath, err)
 		}
-		if err := writeCSVFile(file, data); err != nil {
+		if err := writeCSVFileWithOptions(file, data, neutralize); err != nil {
 			return nil, fmt.Errorf("write CSV export %q: %w", tablePath, err)
 		}
 		written = append(written, tablePath)
@@ -47,18 +51,25 @@ func writeCSV(path string, tables []Data) ([]string, error) {
 	return written, nil
 }
 
-func writeCSVFile(file io.WriteCloser, data Data) (err error) {
+func writeCSVFile(file io.WriteCloser, data Data) error {
+	return writeCSVFileWithOptions(file, data, false)
+}
+
+func writeCSVFileWithOptions(file io.WriteCloser, data Data, neutralize bool) (err error) {
 	defer closeExport(file, &err)
 	writer := csv.NewWriter(file)
+	record := make([]string, len(data.Headers))
 	if len(data.Headers) > 0 {
-		if err := writer.Write(data.Headers); err != nil {
+		for index, header := range data.Headers {
+			record[index] = formatCSVField(header, neutralize)
+		}
+		if err := writer.Write(record); err != nil {
 			return err
 		}
 	}
-	record := make([]string, len(data.Headers))
 	for _, row := range data.Rows {
 		for index := range record {
-			record[index] = cell(row, index)
+			record[index] = formatCSVField(cell(row, index), neutralize)
 		}
 		if err := writer.Write(record); err != nil {
 			return err
@@ -66,4 +77,11 @@ func writeCSVFile(file io.WriteCloser, data Data) (err error) {
 	}
 	writer.Flush()
 	return writer.Error()
+}
+
+func formatCSVField(value string, neutralize bool) string {
+	if neutralize && needsCSVQuote(value) {
+		return "'" + value
+	}
+	return value
 }

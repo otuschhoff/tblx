@@ -75,7 +75,7 @@ func byteUnitScale(unit string) float64 {
 		return scale
 	}
 	var lower [len("kib")]byte
-	for index := 0; index < len(unit); index++ {
+	for index := range len(unit) {
 		character := unit[index]
 		if character >= utf8.RuneSelf {
 			return byteUnits[strings.ToLower(unit)]

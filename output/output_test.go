@@ -202,3 +202,25 @@ func TestCollectorExportsAllPrintedTables(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCollectorPrintCheckedPropagatesErrorAndRetainsSnapshot(t *testing.T) {
+	sinkErr := errors.New("sink failed")
+	t.Cleanup(SetDefaultSink(StdoutSink{Out: failingWriter{err: sinkErr}}))
+	var collector Collector
+	model := tblx.Table{Title: "Captured", Columns: tblx.TextColumns("A"), Rows: []tblx.Row{{"value"}}}
+	if err := collector.PrintChecked(model); !errors.Is(err, sinkErr) {
+		t.Fatalf("PrintChecked error = %v, want %v", err, sinkErr)
+	}
+	model.Rows[0][0] = "mutated"
+	path := filepath.Join(t.TempDir(), "captured.json")
+	if err := collector.Export(export.Options{JSON: path}); err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(encoded, []byte(`"value"`)) {
+		t.Fatalf("snapshot not retained after sink failure: %s", encoded)
+	}
+}

@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -63,13 +65,19 @@ const (
 // Pattern matches numeric SGR sequences and captures their parameters.
 const Pattern = `\x1b\[([0-9;]*)m`
 
+// IsDefaultPattern reports whether pattern is non-nil and matches the standard SGR pattern.
+func IsDefaultPattern(pattern *regexp.Regexp) bool {
+	return pattern != nil && pattern.String() == Pattern
+}
+
 func noDefaultSGR(pattern *regexp.Regexp, value string) bool {
-	return pattern.String() == Pattern && !strings.Contains(value, escapePrefix)
+	return IsDefaultPattern(pattern) && !strings.Contains(value, escapePrefix)
 }
 
 // Strip removes sequences matched by pattern, skipping the default matcher for plain text.
+// A nil pattern leaves value unchanged.
 func Strip(pattern *regexp.Regexp, value string) string {
-	if noDefaultSGR(pattern, value) {
+	if pattern == nil || noDefaultSGR(pattern, value) {
 		return value
 	}
 	return pattern.ReplaceAllString(value, "")
@@ -126,8 +134,9 @@ func PercentGraphColor(value float64) (int, int, int) {
 }
 
 // ToHTML escapes text and translates supported SGR sequences matched by pattern to spans.
+// A nil pattern escapes value without translating SGR sequences.
 func ToHTML(pattern *regexp.Regexp, value string) string {
-	if noDefaultSGR(pattern, value) {
+	if pattern == nil || noDefaultSGR(pattern, value) {
 		return html.EscapeString(value)
 	}
 	var output strings.Builder
@@ -196,7 +205,117 @@ func extendedForeground(parameters string) string {
 		}
 	}
 	if len(parts) == 5 && parts[0] == extendedForegroundParameter && parts[1] == trueColorMode {
-		return fmt.Sprintf("color:rgb(%s,%s,%s)", parts[2], parts[3], parts[4])
+		red, okRed := parseColorChannel(parts[2])
+		green, okGreen := parseColorChannel(parts[3])
+		blue, okBlue := parseColorChannel(parts[4])
+		if okRed && okGreen && okBlue {
+			return fmt.Sprintf("color:rgb(%d,%d,%d)", red, green, blue)
+		}
 	}
 	return ""
+}
+
+func parseColorChannel(value string) (int, bool) {
+	channel, err := strconv.Atoi(value)
+	return channel, err == nil && channel >= 0 && channel <= maxColorChannel
+}
+
+// Sanitize removes non-SGR escape sequences, C0/C1 control characters, and
+// Unicode Bidi controls while preserving numeric SGR sequences and newlines.
+// Tabs, carriage returns, and Unicode line/paragraph separators become spaces.
+func Sanitize(value string) string {
+	if !needsSanitize(value) {
+		return value
+	}
+	var out strings.Builder
+	out.Grow(len(value))
+	for index := 0; index < len(value); {
+		if value[index] == '\x1b' {
+			next, keep := consumeEscape(value, index)
+			if keep {
+				out.WriteString(value[index:next])
+			}
+			index = next
+			continue
+		}
+		char, size := utf8.DecodeRuneInString(value[index:])
+		index += size
+		switch char {
+		case '\n':
+			out.WriteByte('\n')
+		case '\t', '\r', '\u0085', '\u2028', '\u2029':
+			out.WriteByte(' ')
+		default:
+			if unicode.IsControl(char) || unicode.Is(unicode.Bidi_Control, char) {
+				continue
+			}
+			out.WriteRune(char)
+		}
+	}
+	return out.String()
+}
+
+func needsSanitize(value string) bool {
+	for index := range len(value) {
+		ch := value[index]
+		if ch == '\n' {
+			continue
+		}
+		if ch < ' ' || ch >= 0x7f {
+			return true
+		}
+	}
+	return false
+}
+
+const (
+	oscPrefix    = "\x1b]"
+	stTerminator = "\x1b\\"
+)
+
+func consumeEscape(value string, start int) (next int, keepSGR bool) {
+	if start+1 >= len(value) {
+		return start + 1, false
+	}
+	switch value[start+1] {
+	case '[':
+		return consumeCSI(value, start)
+	case ']':
+		return consumeOSC(value, start+len(oscPrefix)), false
+	default:
+		_, size := utf8.DecodeRuneInString(value[start+1:])
+		return start + 1 + size, false
+	}
+}
+
+func consumeCSI(value string, start int) (next int, keepSGR bool) {
+	numericOnly := true
+	index := start + len(escapePrefix)
+	for index < len(value) {
+		ch := value[index]
+		if ch >= 0x40 && ch <= 0x7e {
+			return index + 1, ch == 'm' && numericOnly
+		}
+		if ch < 0x20 || ch > 0x3f {
+			return index, false
+		}
+		if (ch < '0' || ch > '9') && ch != ';' {
+			numericOnly = false
+		}
+		index++
+	}
+	return index, false
+}
+
+func consumeOSC(value string, index int) int {
+	for index < len(value) {
+		if value[index] == '\a' {
+			return index + 1
+		}
+		if strings.HasPrefix(value[index:], stTerminator) {
+			return index + len(stTerminator)
+		}
+		index++
+	}
+	return index
 }

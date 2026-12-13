@@ -62,5 +62,9 @@ func PercentGraphColor(value float64) (int, int, int) { return sgr.PercentGraphC
 // StripANSI removes numeric SGR sequences, not arbitrary terminal control codes.
 func StripANSI(value string) string { return sgr.Strip(ANSIPattern, value) }
 
+// SanitizeANSI removes non-SGR escape sequences, C0/C1 control characters, and
+// Unicode Bidi controls while preserving numeric SGR sequences and newlines.
+func SanitizeANSI(value string) string { return sgr.Sanitize(value) }
+
 // ANSIToHTML escapes text and translates supported SGR styles to spans.
 func ANSIToHTML(value string) string { return sgr.ToHTML(ANSIPattern, value) }

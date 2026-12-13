@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 	"strings"
 	"unicode"
@@ -12,6 +11,7 @@ import (
 
 type treeRenderer struct {
 	output       strings.Builder
+	prefix       []byte
 	connector    string
 	last         string
 	continuation string
@@ -33,48 +33,40 @@ func RenderTree(model tblx.Tree, options Options) string {
 		renderer.connector, renderer.last, renderer.continuation = "|- ", "`- ", "|  "
 	}
 	if model.Title != "" {
-		renderer.line(nil, "", model.Title, false)
+		renderer.line("", model.Title, false)
 	}
 	for _, root := range model.Roots {
-		renderer.line(nil, "", root.Label, root.Muted)
-		renderer.children(nil, root.Children)
+		renderer.line("", root.Label, root.Muted)
+		renderer.children(root.Children)
 	}
 	if model.Note != "" {
-		renderer.line(nil, "", model.Note, false)
+		renderer.line("", model.Note, false)
 	}
 	return renderer.output.String()
 }
 
 // RenderTreeTo writes a nonempty rendered tree and a newline, returning write errors.
 func RenderTreeTo(writer io.Writer, model tblx.Tree, options Options) error {
-	rendered := RenderTree(model, options)
-	if rendered == "" {
-		return nil
-	}
-	written, err := fmt.Fprintln(writer, rendered)
-	if err != nil {
-		return fmt.Errorf("write rendered tree: %w", err)
-	}
-	if written != len(rendered)+1 {
-		return io.ErrShortWrite
-	}
-	return nil
+	return writeRenderedLine(writer, RenderTree(model, options), "rendered tree")
 }
 
-func (renderer *treeRenderer) children(prefix []byte, nodes []tblx.TreeNode) {
+func (renderer *treeRenderer) children(nodes []tblx.TreeNode) {
+	base := len(renderer.prefix)
 	for index, node := range nodes {
 		branch, next := renderer.connector, renderer.continuation
 		if index == len(nodes)-1 {
 			branch, next = renderer.last, "   "
 		}
-		renderer.line(prefix, branch, node.Label, node.Muted)
+		renderer.line(branch, node.Label, node.Muted)
 		if len(node.Children) != 0 {
-			renderer.children(append(prefix, next...), node.Children)
+			renderer.prefix = append(renderer.prefix, next...)
+			renderer.children(node.Children)
+			renderer.prefix = renderer.prefix[:base]
 		}
 	}
 }
 
-func (renderer *treeRenderer) line(prefix []byte, branch, label string, muted bool) {
+func (renderer *treeRenderer) line(branch, label string, muted bool) {
 	if renderer.hasLine {
 		renderer.output.WriteByte('\n')
 	}
@@ -82,7 +74,7 @@ func (renderer *treeRenderer) line(prefix []byte, branch, label string, muted bo
 	if renderer.color && branch != "" {
 		renderer.output.WriteString(ansi.Grey)
 	}
-	renderer.output.Write(prefix)
+	renderer.output.Write(renderer.prefix)
 	renderer.output.WriteString(branch)
 	if renderer.color && branch != "" {
 		renderer.output.WriteString(ansi.Reset)

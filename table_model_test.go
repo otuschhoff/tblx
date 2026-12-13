@@ -129,3 +129,21 @@ func TestCellBoldWithToneAndSoftWrap(t *testing.T) {
 		t.Fatalf("expected WidthMaxEnforcer for SoftWrap column, got %#v", configs)
 	}
 }
+
+func TestRawTimeAndDurationFormatConsistentlyAcrossAdapters(t *testing.T) {
+	stamp := time.Date(2026, 12, 13, 9, 5, 2, 0, time.UTC)
+	dur := 90 * time.Second
+	model := tblx.Table{
+		Columns: tblx.TextColumns("WHEN", "ELAPSED"),
+		Rows:    []tblx.Row{{stamp, dur}},
+	}
+	wantRow := []string{"2026-12-13 09:05:02", "1m30s"}
+	data := export.DataFor(model)
+	if !reflect.DeepEqual(data.Rows[0], wantRow) {
+		t.Fatalf("export row = %q, want %q", data.Rows[0], wantRow)
+	}
+	plain := cli.Render(model, cli.Options{Plain: true, Color: false})
+	if want := "WHEN\tELAPSED\n2026-12-13 09:05:02\t1m30s"; plain != want {
+		t.Fatalf("plain CLI = %q, want %q", plain, want)
+	}
+}

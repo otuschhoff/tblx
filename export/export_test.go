@@ -575,6 +575,11 @@ func TestStreamedXLSXPreservesWorksheetFormatting(t *testing.T) {
 	if value, err := workbook.GetCellValue("Data", "B2"); err != nil || value != "=1+2" {
 		t.Errorf("literal cell = %q, err = %v", value, err)
 	}
+	assertWorksheetContainsAutoFilter(t, path, `$A$1:$B$2`)
+}
+
+func assertWorksheetContainsAutoFilter(t *testing.T, path, filterRange string) {
+	t.Helper()
 	archive, err := zip.OpenReader(path)
 	if err != nil {
 		t.Fatal(err)
@@ -588,8 +593,66 @@ func TestStreamedXLSXPreservesWorksheetFormatting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Contains(sheet, []byte(`<autoFilter ref="$A$1:$B$2"`)) {
-		t.Error("worksheet is missing its A1:B2 auto-filter")
+	if !bytes.Contains(sheet, []byte(`<autoFilter ref="`+filterRange+`"`)) {
+		t.Errorf("worksheet is missing its %s auto-filter", filterRange)
+	}
+}
+
+func TestWriteNeutralizeCSVFormulasAndExportHints(t *testing.T) {
+	t.Parallel()
+	directory := t.TempDir()
+	csvOut := filepath.Join(directory, "safe.csv")
+	xlsxOut := filepath.Join(directory, "hinted.xlsx")
+	htmlOut := filepath.Join(directory, "hinted.html")
+	model := tblx.Table{
+		Columns: []tblx.Column{
+			{Header: "=NAME", Export: tblx.ExportColumnHints{Width: 42}},
+			{Header: "GRAPH", Kind: tblx.KindGraph},
+			{Header: "FIXED STATUS", Kind: tblx.KindStatus, CLI: tblx.CLIColumnHints{WidthMin: 6, WidthMax: 6}},
+		},
+		Rows:   []tblx.Row{{"=SUM(A1)", "###", "OK"}},
+		Export: tblx.ExportTableHints{BaseName: "cluster-summary", SheetName: "CustomSheet"},
+	}
+	err := WriteQuiet(model, Options{
+		CSV:                   csvOut,
+		XLSX:                  xlsxOut,
+		HTML:                  htmlOut,
+		NeutralizeCSVFormulas: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	csvBytes, err := os.ReadFile(csvOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := csv.NewReader(bytes.NewReader(csvBytes)).ReadAll()
+	if want := [][]string{{"'=NAME", "GRAPH", "FIXED STATUS"}, {"'=SUM(A1)", "###", "OK"}}; err != nil || !reflect.DeepEqual(records, want) {
+		t.Fatalf("neutralized CSV = %q, %v; want %q", records, err, want)
+	}
+	workbook := openTestWorkbook(t, xlsxOut)
+	if got := workbook.GetSheetList(); !slices.Equal(got, []string{"CustomSheet"}) {
+		t.Fatalf("XLSX sheet names = %q, want [CustomSheet]", got)
+	}
+	if width, err := workbook.GetColWidth("CustomSheet", "A"); err != nil || width != 42 {
+		t.Fatalf("XLSX col A width = %v, %v; want 42", width, err)
+	}
+	htmlBytes, err := os.ReadFile(htmlOut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	htmlText := string(htmlBytes)
+	if !strings.Contains(htmlText, "<title>cluster-summary</title>") {
+		t.Errorf("HTML did not use Table.Export.BaseName fallback: %s", htmlText)
+	}
+	if !strings.Contains(htmlText, `<th class="graph">GRAPH</th>`) {
+		t.Errorf("explicit KindGraph column missing graph class: %s", htmlText)
+	}
+	if strings.Contains(htmlText, `<th class="graph">FIXED STATUS</th>`) {
+		t.Errorf("explicit KindStatus fixed-width column misclassified as graph: %s", htmlText)
+	}
+	if _, err := writeExport(filepath.Join(directory, "bad.out"), Format("bogus"), nil, "", Options{}); !errors.Is(err, ErrUnsupportedFormat) {
+		t.Errorf("unsupported format err = %v, want ErrUnsupportedFormat", err)
 	}
 }
 

@@ -1,6 +1,7 @@
 package view
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/otuschhoff/tblx"
@@ -14,5 +15,8 @@ func TestApplyProjectsNeutralTable(t *testing.T) {
 	}
 	if len(viewed.Columns) != 1 || viewed.Columns[0].Header != "B" {
 		t.Fatalf("viewed columns = %#v", viewed.Columns)
+	}
+	if _, err := Apply(model, Options{Sort: []string{"missing"}}); !errors.Is(err, ErrUnknownColumn) {
+		t.Fatalf("unknown column error = %v, want ErrUnknownColumn", err)
 	}
 }

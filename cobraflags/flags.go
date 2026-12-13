@@ -38,20 +38,7 @@ func AddExportFlags(cmd *cobra.Command, options *export.Options) {
 }
 
 func exportTarget(options *export.Options, format export.Format) *string {
-	switch format {
-	case export.CSV:
-		return &options.CSV
-	case export.JSON:
-		return &options.JSON
-	case export.JSONL:
-		return &options.JSONL
-	case export.HTML:
-		return &options.HTML
-	case export.XLSX:
-		return &options.XLSX
-	default:
-		return nil
-	}
+	return tablecmd.FormatTarget(string(format), &options.CSV, &options.JSON, &options.JSONL, &options.HTML, &options.XLSX)
 }
 
 // AddViewFlags binds view flags to options without replacing existing flags or shorthands.

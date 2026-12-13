@@ -1,10 +1,14 @@
 package tblx_test
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/otuschhoff/tblx"
 	"github.com/otuschhoff/tblx/cli"
@@ -122,4 +126,39 @@ func BenchmarkFile(b *testing.B) {
 			})
 		}
 	}
+}
+
+func BenchmarkEncodeStreaming(b *testing.B) {
+	const rowCount = 1000
+	rows := make([][]export.Value, rowCount)
+	stamp := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	for index := range rows {
+		rows[index] = []export.Value{
+			{Kind: export.KindText, Text: "volume-" + strconv.Itoa(index)},
+			{Kind: export.KindNumber, Number: float64(index) * 1.5},
+			{Kind: export.KindBool, Bool: index%2 == 0},
+			{Kind: export.KindTimestamp, Time: stamp},
+		}
+	}
+	sheet := export.Sheet{
+		Name:    "Capacity",
+		Headers: []string{"NAME", "USED", "ONLINE", "UPDATED"},
+		Rows:    slices.Values(rows),
+	}
+	ctx := context.Background()
+	b.Run("csv", func(b *testing.B) {
+		for b.Loop() {
+			if err := export.EncodeCSV(ctx, io.Discard, sheet, export.EncodeOptions{}); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("xlsx", func(b *testing.B) {
+		sheets := []export.Sheet{sheet}
+		for b.Loop() {
+			if err := export.EncodeXLSX(ctx, io.Discard, sheets, export.EncodeOptions{}); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }

@@ -2,12 +2,15 @@ package guimodel
 
 import (
 	"strings"
+	"unicode/utf8"
 
 	"github.com/otuschhoff/tblx"
 	"github.com/otuschhoff/tblx/internal/cellsyntax"
 	"github.com/otuschhoff/tblx/internal/sgr"
 	"github.com/otuschhoff/tblx/internal/tabledata"
 )
+
+const statusMajorityFactor = 2
 
 func inferKind(model tblx.Table, index int, column tblx.Column) Kind {
 	if column.Graph != nil || column.CLI.WidthMin > 0 && column.CLI.WidthMin == column.CLI.WidthMax {
@@ -25,7 +28,7 @@ func inferTextKind(rows []tblx.Row, index int) Kind {
 		if index >= len(row) {
 			continue
 		}
-		cell := strings.TrimSpace(tblx.StripANSI(cellText(row[index])))
+		cell := strings.TrimSpace(tblx.StripANSI(tabledata.RawText(row[index])))
 		if cellsyntax.IsMissing(cell) {
 			continue
 		}
@@ -34,7 +37,7 @@ func inferTextKind(rows []tblx.Row, index int) Kind {
 			statusCount++
 		}
 	}
-	if totalPopulated > 0 && statusCount*2 >= totalPopulated {
+	if totalPopulated > 0 && statusCount*statusMajorityFactor >= totalPopulated {
 		return KindStatus
 	}
 	return KindText
@@ -42,9 +45,9 @@ func inferTextKind(rows []tblx.Row, index int) Kind {
 
 func isStatusCell(cell string) bool {
 	var upper [len("MISMATCH")]byte
-	for index := 0; index < len(cell); index++ {
+	for index := range len(cell) {
 		character := cell[index]
-		if character >= 0x80 {
+		if character >= utf8.RuneSelf {
 			return isUpperStatus(strings.ToUpper(cell))
 		}
 		if index == len(upper) {
@@ -58,6 +61,8 @@ func isStatusCell(cell string) bool {
 	return isUpperStatus(string(upper[:len(cell)]))
 }
 
+// isUpperStatus matches canonical status tokens, including legacy directory/cache
+// health states ("NO LDAP", "NO CACHE") retained for compatibility.
 func isUpperStatus(cell string) bool {
 	switch cell {
 	case "OK", "MISMATCH", "WARN", "WARNING", "ERROR", "NO LDAP", "NO CACHE", "OFF", "ON", "FAIL", "SUCCESS":
@@ -69,7 +74,7 @@ func isUpperStatus(cell string) bool {
 
 func inferNumericKind(rows []tblx.Row, index int) Kind {
 	percentCount, bytesCount, numberCount := 0, 0, 0
-	plainIntegers := tblx.ANSIPattern != nil && tblx.ANSIPattern.String() == sgr.Pattern
+	plainIntegers := sgr.IsDefaultPattern(tblx.ANSIPattern)
 	for _, row := range rows {
 		if index >= len(row) {
 			continue
@@ -78,7 +83,7 @@ func inferNumericKind(rows []tblx.Row, index int) Kind {
 			numberCount++
 			continue
 		}
-		cell := strings.TrimSpace(tblx.StripANSI(cellText(row[index])))
+		cell := strings.TrimSpace(tblx.StripANSI(tabledata.RawText(row[index])))
 		if cellsyntax.IsMissing(cell) {
 			continue
 		}
@@ -98,11 +103,4 @@ func inferNumericKind(rows []tblx.Row, index int) Kind {
 		return KindBytes
 	}
 	return KindNumber
-}
-
-func cellText(value any) string {
-	if value == nil {
-		return "<nil>"
-	}
-	return tabledata.Text(value)
 }

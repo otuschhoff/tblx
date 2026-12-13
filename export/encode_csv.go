@@ -3,6 +3,7 @@ package export
 import (
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -62,30 +63,27 @@ func EncodeCSV(ctx context.Context, writer io.Writer, sheet Sheet, options Encod
 
 func csvValue(value Value, options EncodeOptions) (string, error) {
 	var field string
-	var err error
 	switch value.Kind {
 	case KindBlank:
 	case KindText:
-		field = value.Text
-		if len(field) > options.MaxCSVCellBytes {
-			return "", fmt.Errorf("CSV field bytes: %w", ErrLimit)
-		}
-		if !utf8.ValidString(field) {
-			return "", fmt.Errorf("invalid UTF-8 in CSV text")
-		}
-		if !options.AllowCSVFormulas && needsCSVQuote(field) {
-			if len(field) == options.MaxCSVCellBytes {
-				return "", fmt.Errorf("CSV field bytes with formula protection: %w", ErrLimit)
-			}
-			field = "'" + field
+		var err error
+		field, err = csvTextValue(value.Text, options)
+		if err != nil {
+			return "", err
 		}
 	case KindNumber:
+		var err error
 		field, err = finiteDecimal(value.Number)
+		if err != nil {
+			return "", err
+		}
 	case KindBool:
 		field = strconv.FormatBool(value.Bool)
 	case KindTimestamp:
-		var date time.Time
-		date, err = spreadsheetTime(value.Time)
+		date, err := spreadsheetTime(value.Time)
+		if err != nil {
+			return "", err
+		}
 		field = date.Format(time.RFC3339Nano)
 	default:
 		return "", fmt.Errorf("unknown cell kind %d", value.Kind)
@@ -93,7 +91,23 @@ func csvValue(value Value, options EncodeOptions) (string, error) {
 	if len(field) > options.MaxCSVCellBytes {
 		return "", fmt.Errorf("CSV field bytes: %w", ErrLimit)
 	}
-	return field, err
+	return field, nil
+}
+
+func csvTextValue(field string, options EncodeOptions) (string, error) {
+	if len(field) > options.MaxCSVCellBytes {
+		return "", fmt.Errorf("CSV field bytes: %w", ErrLimit)
+	}
+	if !utf8.ValidString(field) {
+		return "", errors.New("invalid UTF-8 in CSV text")
+	}
+	if !options.AllowCSVFormulas && needsCSVQuote(field) {
+		if len(field) == options.MaxCSVCellBytes {
+			return "", fmt.Errorf("CSV field bytes with formula protection: %w", ErrLimit)
+		}
+		field = "'" + field
+	}
+	return field, nil
 }
 
 func needsCSVQuote(value string) bool {

@@ -4,53 +4,72 @@ import (
 	"strings"
 
 	"github.com/otuschhoff/tblx"
+	"github.com/otuschhoff/tblx/internal/tabledata"
 )
 
+type plainTableWriter struct {
+	output  strings.Builder
+	columns []tblx.Column
+	hasLine bool
+}
+
+func (writer *plainTableWriter) startLine() {
+	if writer.hasLine {
+		writer.output.WriteByte('\n')
+	}
+	writer.hasLine = true
+}
+
+func (writer *plainTableWriter) writeHeader() {
+	first := true
+	for _, column := range writer.columns {
+		if column.Hidden {
+			continue
+		}
+		writer.writeSeparator(&first)
+		writer.output.WriteString(terminalField(column.Header))
+	}
+}
+
+func (writer *plainTableWriter) writeRow(row tblx.Row) {
+	width := max(len(writer.columns), len(row))
+	first := true
+	for index := range width {
+		if index < len(writer.columns) && writer.columns[index].Hidden {
+			continue
+		}
+		writer.writeSeparator(&first)
+		if index < len(row) {
+			writer.output.WriteString(terminalField(tabledata.Text(row[index])))
+		}
+	}
+}
+
+func (writer *plainTableWriter) writeSeparator(first *bool) {
+	if *first {
+		writer.startLine()
+		*first = false
+	} else {
+		writer.output.WriteByte('\t')
+	}
+}
+
 func renderPlainTable(model tblx.Table) string {
-	var output strings.Builder
-	hasLine := false
-	startLine := func() {
-		if hasLine {
-			output.WriteByte('\n')
-		}
-		hasLine = true
-	}
+	writer := plainTableWriter{columns: model.Columns}
 	if model.Title != "" {
-		startLine()
-		output.WriteString(terminalField(model.Title))
-	}
-	writeRow := func(row tblx.Row) {
-		width := max(len(model.Columns), len(row))
-		first := true
-		for index := range width {
-			if index < len(model.Columns) && model.Columns[index].Hidden {
-				continue
-			}
-			if first {
-				startLine()
-				first = false
-			} else {
-				output.WriteByte('\t')
-			}
-			if index < len(row) {
-				cell, ok := row[index].(tblx.Cell)
-				if !ok {
-					cell.Value = row[index]
-				}
-				output.WriteString(terminalField(cell.TextValue()))
-			}
-		}
+		writer.startLine()
+		writer.output.WriteString(terminalField(model.Title))
 	}
 	if len(model.Columns) > 0 && !model.CLI.HideHeader {
-		writeRow(tblx.HeaderRow(model.Columns))
+		writer.writeHeader()
 	}
 	for _, row := range model.Rows {
 		if !tblx.IsSeparatorRow(row) {
-			writeRow(row)
+			writer.writeRow(row)
 		}
 	}
 	if len(model.Footer) > 0 {
-		writeRow(model.Footer)
+		writer.writeRow(model.Footer)
 	}
-	return output.String()
+	return writer.output.String()
 }

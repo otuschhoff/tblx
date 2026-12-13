@@ -181,7 +181,7 @@ func TestPayloadForUsesResolvedKeysForGraphSources(t *testing.T) {
 		Rows: []tblx.Row{{"hidden", "5", "===", "9", "2", "====="}},
 	}
 	payload := PayloadFor(model)
-	var keys []string
+	keys := make([]string, 0, len(payload.Columns))
 	for _, column := range payload.Columns {
 		keys = append(keys, column.Key)
 	}
@@ -194,8 +194,45 @@ func TestPayloadForUsesResolvedKeysForGraphSources(t *testing.T) {
 	if graph := payload.Columns[4].Graph; graph == nil || graph.Of != "used" {
 		t.Fatalf("explicit graph = %#v, want source used", graph)
 	}
-	if got := PayloadFor(payload.Table()); !reflect.DeepEqual(got.Columns, payload.Columns) {
+	roundTrip := payload.Table()
+	if roundTrip.Footer != nil {
+		t.Fatalf("round-trip nil footer = %#v, want nil", roundTrip.Footer)
+	}
+	if got := PayloadFor(roundTrip); !reflect.DeepEqual(got.Columns, payload.Columns) {
 		t.Fatalf("round-trip columns = %#v, want %#v", got.Columns, payload.Columns)
+	}
+}
+
+func TestPayloadStripsExecutableLinkSchemes(t *testing.T) {
+	model := tblx.Table{
+		Columns: tblx.TextColumns("ITEM"),
+		Rows: []tblx.Row{
+			{tblx.Cell{Text: "js", Link: "javascript:alert(1)"}},
+			{tblx.Cell{Text: "obfuscated", Link: " \tJaVa\nScRiPt:alert(1)"}},
+			{tblx.Cell{Text: "vbs", Link: "vbscript:msgbox(1)"}},
+			{tblx.Cell{Text: "data", Link: "data:text/html,<script>alert(1)</script>"}},
+			{tblx.Cell{Text: "https", Link: "https://example.test/item"}},
+			{tblx.Cell{Text: "custom", Link: "object://cluster/vol1"}},
+			{tblx.Cell{Text: "relative", Link: "/items/42"}},
+		},
+	}
+	payload := PayloadFor(model)
+	wantLinks := [][]string{{""}, {""}, {""}, {""}, {"https://example.test/item"}, {"object://cluster/vol1"}, {"/items/42"}}
+	if !reflect.DeepEqual(payload.CellLinks, wantLinks) {
+		t.Fatalf("CellLinks = %#v, want %#v", payload.CellLinks, wantLinks)
+	}
+	untrusted := Payload{
+		Version:   Version,
+		Columns:   []Column{{Key: "item", Header: "ITEM", Align: AlignLeft, Kind: KindText}},
+		Rows:      [][]string{{"bad"}, {"good"}},
+		CellLinks: [][]string{{"javascript:evil()"}, {"object://ok"}},
+	}
+	reconstructed := untrusted.Table()
+	if got, isCell := reconstructed.Rows[0][0].(string); !isCell || got != "bad" {
+		t.Fatalf("unsafe wire link was retained on Table(): %#v", reconstructed.Rows[0][0])
+	}
+	if got, isCell := reconstructed.Rows[1][0].(tblx.Cell); !isCell || got.Link != "object://ok" {
+		t.Fatalf("safe wire link lost on Table(): %#v", reconstructed.Rows[1][0])
 	}
 }
 

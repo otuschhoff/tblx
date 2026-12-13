@@ -2,7 +2,6 @@
 package tabledata
 
 import (
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -86,10 +85,15 @@ func Headers(columns []tblx.Column) []string {
 
 // EffectiveAlign resolves automatic alignment for the column's declared kind.
 func EffectiveAlign(column tblx.Column) tblx.Align {
-	if column.Align != tblx.AlignAuto {
-		return column.Align
+	return ResolveAlign(column.Align, column.Kind)
+}
+
+// ResolveAlign resolves automatic alignment for the given explicit alignment and kind.
+func ResolveAlign(align tblx.Align, kind tblx.Kind) tblx.Align {
+	if align != tblx.AlignAuto {
+		return align
 	}
-	switch column.Kind {
+	switch kind {
 	case tblx.KindNumber, tblx.KindBytes, tblx.KindPercent, tblx.KindDuration:
 		return tblx.AlignRight
 	default:
@@ -107,8 +111,16 @@ func Text(value any) string {
 	case tblx.Cell:
 		return cell.TextValue()
 	default:
-		return fmt.Sprint(value)
+		return (tblx.Cell{Value: value}).TextValue()
 	}
+}
+
+// RawText formats value like Text, preserving "<nil>" for untyped nil cells.
+func RawText(value any) string {
+	if value == nil {
+		return "<nil>"
+	}
+	return Text(value)
 }
 
 // StyledCell applies a typed cell's terminal styles to its formatted text.
@@ -116,49 +128,116 @@ func Text(value any) string {
 // independently (inheriting the cell's Tone/Bold/Underline when unset).
 func StyledCell(cell tblx.Cell, text string) string {
 	if len(cell.Spans) > 0 && cell.Text == "" {
-		var out strings.Builder
-		out.Grow(len(text))
+		total := 0
+		hasStyle := false
 		for _, span := range cell.Spans {
 			if span.Text == "" {
 				continue
 			}
-			tone := span.Tone
-			if tone == tblx.ToneDefault {
-				tone = cell.Tone
+			tone, bold, underline := spanStyle(cell, span)
+			segLen := styledSegmentLen(len(span.Text), tone, bold, underline)
+			if segLen != len(span.Text) {
+				hasStyle = true
 			}
-			out.WriteString(applyTextStyle(span.Text, tone, span.Bold || cell.Bold, span.Underline || cell.Underline))
+			total += segLen
+		}
+		if !hasStyle {
+			return text
+		}
+		var out strings.Builder
+		out.Grow(total)
+		for _, span := range cell.Spans {
+			if span.Text == "" {
+				continue
+			}
+			tone, bold, underline := spanStyle(cell, span)
+			writeStyledSegment(&out, span.Text, tone, bold, underline)
 		}
 		return out.String()
 	}
 	return applyTextStyle(text, cell.Tone, cell.Bold, cell.Underline)
 }
 
+func spanStyle(cell tblx.Cell, span tblx.Span) (tblx.Tone, bool, bool) {
+	tone := span.Tone
+	if tone == tblx.ToneDefault {
+		tone = cell.Tone
+	}
+	return tone, span.Bold || cell.Bold, span.Underline || cell.Underline
+}
+
 func applyTextStyle(text string, tone tblx.Tone, bold, underline bool) string {
 	if tone == tblx.ToneEmphasis {
 		return sgr.Emphasize(text)
 	}
-	var prefix strings.Builder
-	if bold {
-		prefix.WriteString(sgr.Bold)
+	seq := toneSequence(tone)
+	if !bold && !underline {
+		if seq == "" {
+			return text
+		}
+		return seq + text + sgr.Reset
 	}
-	if underline {
-		prefix.WriteString(sgr.Underline)
-	}
+	var out strings.Builder
+	out.Grow(styledSegmentLen(len(text), tone, bold, underline))
+	writeStyledSegment(&out, text, tone, bold, underline)
+	return out.String()
+}
+
+func toneSequence(tone tblx.Tone) string {
 	switch tone {
 	case tblx.ToneMuted:
-		prefix.WriteString(sgr.Grey)
+		return sgr.Grey
 	case tblx.ToneInfo:
-		prefix.WriteString(sgr.Cyan)
+		return sgr.Cyan
 	case tblx.ToneSuccess:
-		prefix.WriteString(sgr.Green)
+		return sgr.Green
 	case tblx.ToneWarning:
-		prefix.WriteString(sgr.Yellow)
+		return sgr.Yellow
 	case tblx.ToneCritical:
-		prefix.WriteString(sgr.Red)
-	case tblx.ToneDefault, tblx.ToneEmphasis:
+		return sgr.Red
+	default:
+		return ""
 	}
-	if prefix.Len() == 0 {
-		return text
+}
+
+func styledSegmentLen(textLen int, tone tblx.Tone, bold, underline bool) int {
+	if tone == tblx.ToneEmphasis {
+		return len(sgr.Bold) + len(sgr.Underline) + len(sgr.White) + textLen + len(sgr.Reset)
 	}
-	return prefix.String() + text + sgr.Reset
+	prefixLen := len(toneSequence(tone))
+	if bold {
+		prefixLen += len(sgr.Bold)
+	}
+	if underline {
+		prefixLen += len(sgr.Underline)
+	}
+	if prefixLen == 0 {
+		return textLen
+	}
+	return prefixLen + textLen + len(sgr.Reset)
+}
+
+func writeStyledSegment(out *strings.Builder, text string, tone tblx.Tone, bold, underline bool) {
+	if tone == tblx.ToneEmphasis {
+		out.WriteString(sgr.Bold)
+		out.WriteString(sgr.Underline)
+		out.WriteString(sgr.White)
+		out.WriteString(text)
+		out.WriteString(sgr.Reset)
+		return
+	}
+	seq := toneSequence(tone)
+	if !bold && !underline && seq == "" {
+		out.WriteString(text)
+		return
+	}
+	if bold {
+		out.WriteString(sgr.Bold)
+	}
+	if underline {
+		out.WriteString(sgr.Underline)
+	}
+	out.WriteString(seq)
+	out.WriteString(text)
+	out.WriteString(sgr.Reset)
 }

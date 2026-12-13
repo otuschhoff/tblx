@@ -1,6 +1,7 @@
 package tblx
 
 import (
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -105,7 +106,7 @@ func TestApplyViewSortsMixedCellsWithStableMultikeyTies(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var ids []string
+			ids := make([]string, 0, len(test.want))
 			for _, row := range got.Rows[:len(test.want)] {
 				ids = append(ids, cellText(row[0]))
 			}
@@ -198,8 +199,8 @@ func TestApplyViewRowToneReceivesReconstructedRows(t *testing.T) {
 }
 
 func TestApplyViewErrorsAndNumericParsing(t *testing.T) {
-	if _, err := sharedViewTable().ApplyView(ViewOptions{HideCols: []string{"missing"}}); err == nil || !strings.Contains(err.Error(), "unknown column") {
-		t.Fatalf("error = %v", err)
+	if _, err := sharedViewTable().ApplyView(ViewOptions{HideCols: []string{"missing"}}); !errors.Is(err, ErrUnknownColumn) || !strings.Contains(err.Error(), "unknown column") {
+		t.Fatalf("error = %v, want ErrUnknownColumn", err)
 	}
 	fixed := sharedViewTable()
 	fixed.Columns[0].CLI = CLIColumnHints{WidthMin: 6, WidthMax: 6}

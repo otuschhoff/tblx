@@ -6,6 +6,9 @@ import "github.com/otuschhoff/tblx"
 // Options is the shared view configuration. See [tblx.ViewOptions].
 type Options = tblx.ViewOptions
 
+// ErrUnknownColumn matches unknown-column errors returned by [Apply].
+var ErrUnknownColumn = tblx.ErrUnknownColumn
+
 // Apply forwards to [tblx.Table.ApplyView], with the same ownership and error behavior.
 func Apply(model tblx.Table, options Options) (tblx.Table, error) {
 	return model.ApplyView(options)

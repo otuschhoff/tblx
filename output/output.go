@@ -79,9 +79,17 @@ func PrintAndExport(model tblx.Table, options export.Options) error {
 // Calls on the same collector must not overlap.
 type Collector struct{ tables []tblx.Table }
 
-// Print snapshots the column, row, and footer slices before calling the sink.
-// Referenced values, including values inside cells, are not deep copied.
+// Print snapshots the column, row, and footer slices before calling the sink,
+// discarding any sink error. Referenced values, including values inside cells,
+// are not deep copied.
 func (collector *Collector) Print(model tblx.Table) {
+	_ = collector.PrintChecked(model)
+}
+
+// PrintChecked snapshots the column, row, and footer slices before calling the
+// current sink and returns any sink error. The snapshot is retained regardless
+// of whether the sink returns an error.
+func (collector *Collector) PrintChecked(model tblx.Table) error {
 	snapshot := model
 	snapshot.Columns = slices.Clone(model.Columns)
 	snapshot.Rows = slices.Clone(model.Rows)
@@ -89,8 +97,9 @@ func (collector *Collector) Print(model tblx.Table) {
 		snapshot.Rows[index] = slices.Clone(row)
 	}
 	snapshot.Footer = slices.Clone(model.Footer)
-	Print(model)
+	err := currentSink().Table(model, export.Options{})
 	collector.tables = append(collector.tables, snapshot)
+	return err
 }
 
 // Export writes all retained tables in print order without clearing the collector.

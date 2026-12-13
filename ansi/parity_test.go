@@ -72,3 +72,48 @@ func TestANSIPatternsRemainIndependent(t *testing.T) {
 		t.Errorf("adapter HTML = %q", got)
 	}
 }
+
+func TestNilPatternAndTrueColorValidation(t *testing.T) {
+	root, adapter := tblx.ANSIPattern, ansi.Pattern
+	t.Cleanup(func() { tblx.ANSIPattern, ansi.Pattern = root, adapter })
+	tblx.ANSIPattern, ansi.Pattern = nil, nil
+	const styled = "\x1b[31m<tag>\x1b[0m"
+	if got := tblx.StripANSI(styled); got != styled {
+		t.Errorf("nil root StripANSI = %q, want %q", got, styled)
+	}
+	if got := ansi.Strip(styled); got != styled {
+		t.Errorf("nil adapter Strip = %q, want %q", got, styled)
+	}
+	const escaped = "\x1b[31m&lt;tag&gt;\x1b[0m"
+	if got := tblx.ANSIToHTML(styled); got != escaped {
+		t.Errorf("nil root ANSIToHTML = %q, want %q", got, escaped)
+	}
+	if got := ansi.ToHTML(styled); got != escaped {
+		t.Errorf("nil adapter ToHTML = %q, want %q", got, escaped)
+	}
+
+	tblx.ANSIPattern, ansi.Pattern = root, adapter
+	for _, invalid := range []string{"\x1b[38;2;;;mx", "\x1b[38;2;256;0;0mx", "\x1b[38;2;0;999;0mx"} {
+		if got := ansi.ToHTML(invalid); got != "x" {
+			t.Errorf("ToHTML(%q) = %q, want plain %q", invalid, got, "x")
+		}
+	}
+	if got, want := ansi.ToHTML("\x1b[38;2;12;34;56mx"), `<span style="color:rgb(12,34,56)">x</span>`; got != want {
+		t.Errorf("valid true-color HTML = %q, want %q", got, want)
+	}
+}
+
+func TestSanitizePreservesSGRAndStripsTerminalControls(t *testing.T) {
+	input := "\x1b[32mok\x1b[0m\n\tline\x1b[2J\x1b]52;c;YWJj\a\x1b]8;;https://example.test\x1b\\link\x1b]8;;\x1b\\\u202e\r\x00"
+	want := "\x1b[32mok\x1b[0m\n linelink "
+	if got := ansi.Sanitize(input); got != want {
+		t.Fatalf("ansi.Sanitize = %q, want %q", got, want)
+	}
+	if got := tblx.SanitizeANSI(input); got != want {
+		t.Fatalf("tblx.SanitizeANSI = %q, want %q", got, want)
+	}
+	const plain = "normal\nmultiline text"
+	if got := ansi.Sanitize(plain); got != plain {
+		t.Errorf("ansi.Sanitize modified clean text: %q", got)
+	}
+}

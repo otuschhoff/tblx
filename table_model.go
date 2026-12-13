@@ -2,6 +2,7 @@ package tblx
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -47,6 +48,7 @@ const (
 )
 
 // GUIColumnHints controls GUI visibility and interaction. Nil options leave client defaults in place.
+// Filterable and Sortable are advisory hints for downstream consumers and are omitted from v1 wire payloads.
 type GUIColumnHints struct {
 	HiddenByDefault bool
 	Filterable      *bool
@@ -62,6 +64,8 @@ type CLIColumnHints struct {
 }
 
 // ExportColumnHints customizes presentation in export formats that support it.
+// Width overrides XLSX column width when positive; NumberFormat and DataBar are
+// advisory hints for downstream exporters.
 type ExportColumnHints struct {
 	NumberFormat string
 	DataBar      bool
@@ -69,6 +73,7 @@ type ExportColumnHints struct {
 }
 
 // GraphHints describes a graph column's source key, scale, thresholds, and display width.
+// Width is an advisory hint for downstream renderers and is omitted from v1 wire payloads.
 type GraphHints struct {
 	Of       string
 	Max      float64
@@ -89,6 +94,8 @@ type Span struct {
 
 // Cell separates the typed Value used for sorting from its optional display Text,
 // inline Spans, and styling. A zero Cell displays an empty string.
+// Link holds a reference URI or identifier; GUI projection strips executable
+// browser schemes (javascript:, vbscript:, and data:).
 type Cell struct {
 	Value     any
 	Text      string
@@ -127,37 +134,28 @@ func (cell Cell) TextValue() string {
 		}
 		return out.String()
 	}
-	if cell.Value == nil {
-		return ""
-	}
-	switch value := cell.Value.(type) {
-	case string:
-		return value
-	case time.Time:
-		return value.Format(time.DateTime)
-	case time.Duration:
-		return value.String()
-	default:
-		return fmt.Sprint(value)
-	}
+	return formatScalar(cell.Value)
 }
 
 type (
 	// Row holds positional cell values. Use SeparatorRow to mark a separator.
 	Row []any
 	// CLITableHints selects presentation for terminal rendering.
+	// Style accepts [Style] values (such as [StyleDefault] or [StyleRounded]).
 	CLITableHints struct {
 		Style      string
 		HideHeader bool
 	}
-	// GUITableHints supplies pagination and issue-column preferences to GUI consumers.
+	// GUITableHints supplies advisory pagination and issue-column preferences to
+	// downstream GUI consumers; these hints are omitted from v1 wire payloads.
 	GUITableHints struct {
 		PageSize    int
 		IssueColumn string
 	}
 )
 
-// ExportTableHints supplies suggested names for exported files and workbook sheets.
+// ExportTableHints supplies fallback names for exported files and workbook sheets
+// when the caller does not specify an explicit option override.
 type ExportTableHints struct {
 	BaseName  string
 	SheetName string
@@ -177,15 +175,34 @@ type Table struct {
 	Export  ExportTableHints
 }
 
-func cellText(value any) string {
-	switch cell := value.(type) {
-	case Cell:
-		return cell.TextValue()
-	case string:
-		return cell
+func formatScalar(value any) string {
+	switch typed := value.(type) {
 	case nil:
 		return ""
+	case string:
+		return typed
+	case int:
+		return strconv.Itoa(typed)
+	case int64:
+		return strconv.FormatInt(typed, 10)
+	case uint:
+		return strconv.FormatUint(uint64(typed), 10)
+	case uint64:
+		return strconv.FormatUint(typed, 10)
+	case bool:
+		return strconv.FormatBool(typed)
+	case time.Time:
+		return typed.Format(time.DateTime)
+	case time.Duration:
+		return typed.String()
 	default:
 		return fmt.Sprint(value)
 	}
+}
+
+func cellText(value any) string {
+	if cell, ok := value.(Cell); ok {
+		return cell.TextValue()
+	}
+	return formatScalar(value)
 }
