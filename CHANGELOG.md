@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.7.0] - 2026-12-14
+
+### Added
+
+- Add `export.Section`, `export.EncodeMultiSectionCSV`, and
+  `export.EncodeSectionsXLSX` for multi-section tabular reports that flatten
+  into a single `record_type`-discriminated CSV or multi-worksheet XLSX
+  workbook.
+
 ## [0.6.0] - 2026-12-14
 
 ### Added

@@ -68,6 +68,58 @@ func TestValueConstructors(t *testing.T) {
 	}
 }
 
+func TestEncodeMultiSectionCSVAndXLSX(t *testing.T) {
+	sections := []Section{
+		{
+			RecordType: "summary",
+			Sheet: Sheet{
+				Name:    "Summary",
+				Headers: []string{"field", "value"},
+				Rows:    slices.Values([][]Value{{TextValue("status"), TextValue("ok")}}),
+			},
+		},
+		{
+			RecordType: "item",
+			Sheet: Sheet{
+				Name:    "Items",
+				Headers: []string{"name", "value"},
+				Rows:    slices.Values([][]Value{{TextValue("alpha"), IntValue(7)}}),
+			},
+		},
+	}
+
+	var csvBuf bytes.Buffer
+	if err := EncodeMultiSectionCSV(t.Context(), &csvBuf, sections, EncodeOptions{}); err != nil {
+		t.Fatalf("EncodeMultiSectionCSV: %v", err)
+	}
+	rows, err := csv.NewReader(&csvBuf).ReadAll()
+	if err != nil {
+		t.Fatalf("parse CSV: %v", err)
+	}
+	wantCSV := [][]string{
+		{"record_type", "field", "value", "name"},
+		{"summary", "status", "ok", ""},
+		{"item", "", "7", "alpha"},
+	}
+	if len(rows) != len(wantCSV) {
+		t.Fatalf("rows = %q, want %q", rows, wantCSV)
+	}
+	for i := range wantCSV {
+		if !slices.Equal(rows[i], wantCSV[i]) {
+			t.Fatalf("row[%d] = %q, want %q", i, rows[i], wantCSV[i])
+		}
+	}
+
+	var xlsxBuf bytes.Buffer
+	if err := EncodeSectionsXLSX(t.Context(), &xlsxBuf, sections, EncodeOptions{}); err != nil {
+		t.Fatalf("EncodeSectionsXLSX: %v", err)
+	}
+	book, err := ReadXLSXBytes(xlsxBuf.Bytes())
+	if err != nil || len(book.Sheets) != 2 || book.Sheets[0].Name != "Summary" || book.Sheets[1].Name != "Items" {
+		t.Fatalf("book = %+v, err = %v", book, err)
+	}
+}
+
 func TestEncodeCSVByteLimits(t *testing.T) {
 	sheet := Sheet{Headers: []string{"=hello"}}
 	for name, options := range map[string]EncodeOptions{"output": {MaxBytes: 7}, "prefix": {MaxCSVCellBytes: 6}} {

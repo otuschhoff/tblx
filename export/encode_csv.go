@@ -14,6 +14,74 @@ import (
 	"unicode/utf8"
 )
 
+// Section pairs a logical record-type discriminator (emitted in the leading
+// "record_type" column by [EncodeMultiSectionCSV]) with a [Sheet] (written as
+// an individual worksheet by [EncodeSectionsXLSX]).
+type Section struct {
+	RecordType string
+	Sheet      Sheet
+}
+
+// EncodeMultiSectionCSV merges multiple [Section]s into a single flat CSV
+// stream with a leading "record_type" column followed by the deduplicated
+// union of all section headers in first-seen order.
+func EncodeMultiSectionCSV(ctx context.Context, writer io.Writer, sections []Section, options EncodeOptions) error {
+	headers, index := multiSectionCSVColumns(sections)
+	sheet := Sheet{
+		Headers: headers,
+		Rows: func(yield func([]Value) bool) {
+			row := make([]Value, len(headers))
+			for _, section := range sections {
+				if section.Sheet.Rows == nil {
+					continue
+				}
+				for cells := range section.Sheet.Rows {
+					clear(row)
+					row[0] = TextValue(section.RecordType)
+					for i, cell := range cells {
+						if i < len(section.Sheet.Headers) {
+							row[index[section.Sheet.Headers[i]]] = cell
+						}
+					}
+					if !yield(row) {
+						return
+					}
+				}
+			}
+		},
+	}
+	return EncodeCSV(ctx, writer, sheet, options)
+}
+
+func multiSectionCSVColumns(sections []Section) ([]string, map[string]int) {
+	total := 0
+	for _, section := range sections {
+		total += len(section.Sheet.Headers)
+	}
+	headers := make([]string, 1, 1+total)
+	headers[0] = "record_type"
+	index := make(map[string]int, total)
+	for _, section := range sections {
+		for _, header := range section.Sheet.Headers {
+			if _, found := index[header]; !found {
+				index[header] = len(headers)
+				headers = append(headers, header)
+			}
+		}
+	}
+	return headers, index
+}
+
+// EncodeSectionsXLSX writes each [Section.Sheet] as a separate worksheet via
+// [EncodeXLSX].
+func EncodeSectionsXLSX(ctx context.Context, writer io.Writer, sections []Section, options EncodeOptions) error {
+	sheets := make([]Sheet, len(sections))
+	for i, section := range sections {
+		sheets[i] = section.Sheet
+	}
+	return EncodeXLSX(ctx, writer, sheets, options)
+}
+
 // EncodeCSV writes a sheet to writer without closing it. Text and headers are
 // formula-neutralized by default. Rows are consumed only as needed; a writer
 // error or cancellation may leave partial CSV output.
