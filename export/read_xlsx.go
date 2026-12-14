@@ -45,7 +45,7 @@ func ReadXLSXBytes(data []byte) (*Workbook, error) {
 // ReadXLSX is the ReaderAt form of ReadXLSXBytes. It uses the default encoder
 // limits for archive bytes, decompressed XML bytes, and cell count.
 func ReadXLSX(reader io.ReaderAt, size int64) (*Workbook, error) {
-	if size < 0 || size > defaultEncodeBytes {
+	if size < 0 || size > DefaultMaxBytes {
 		return nil, fmt.Errorf("XLSX archive bytes: %w", ErrLimit)
 	}
 	archive, err := zip.NewReader(reader, size)
@@ -56,7 +56,7 @@ func ReadXLSX(reader io.ReaderAt, size int64) (*Workbook, error) {
 	if err != nil {
 		return nil, err
 	}
-	remainingBytes := int64(defaultEncodeBytes)
+	remainingBytes := int64(DefaultMaxBytes)
 	names, err := readXLSXSheetNames(parts, &remainingBytes)
 	if err != nil {
 		return nil, err
@@ -70,7 +70,7 @@ func ReadXLSX(reader io.ReaderAt, size int64) (*Workbook, error) {
 
 func indexXLSXParts(files []*zip.File) (map[string]*zip.File, error) {
 	parts := make(map[string]*zip.File, len(files))
-	remaining := uint64(defaultEncodeBytes)
+	remaining := uint64(DefaultMaxBytes)
 	for _, part := range files {
 		if part.UncompressedSize64 > remaining {
 			return nil, fmt.Errorf("XLSX uncompressed bytes: %w", ErrLimit)
@@ -120,7 +120,7 @@ func readXLSXWorksheets(parts map[string]*zip.File, names []string, remainingByt
 			if element.Name.Local != "row" {
 				return nil
 			}
-			if len(sheet.Rows) == maxSheetRows {
+			if len(sheet.Rows) == MaxSheetRows {
 				return fmt.Errorf("XLSX rows: %w", ErrLimit)
 			}
 			row, err := readXLSXRow(decoder, &cells)
@@ -207,7 +207,7 @@ func readXLSXRow(decoder *xml.Decoder, cells *int) ([]Value, error) {
 			if element.Name.Local != "c" {
 				return nil, fmt.Errorf("unexpected XLSX row element %q", element.Name.Local)
 			}
-			if *cells == 0 || len(row) == maxSheetColumns {
+			if *cells == 0 || len(row) == MaxSheetColumns {
 				return nil, fmt.Errorf("XLSX cells: %w", ErrLimit)
 			}
 			var cell xlsxReadCell

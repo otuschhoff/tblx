@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.6.0] - 2026-12-14
+
+### Added
+
+- Export default spreadsheet encoder limit constants in `export`
+  (`DefaultMaxBytes`, `MaxSheetRows`, `MaxSheetColumns`, `DefaultMaxCells`,
+  `DefaultMaxCSVCellBytes`, `MaxXLSXCellUTF16Units`).
+- Add typed `export.Value` constructors: `TextValue`, `BoolValue`,
+  `NumberValue`, `IntValue`, and `TimeValue`.
+
 ## [0.5.3] - 2026-12-13
 
 ### Added

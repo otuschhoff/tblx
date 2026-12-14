@@ -29,7 +29,6 @@ const (
 	xlsxEscapeHexBits     = 16
 	decimalRadix          = 10
 	float64BitSize        = 64
-	maxXLSXTextUnits      = 32_767
 	millisPerDay          = 86_400_000
 )
 
@@ -151,8 +150,8 @@ func writeXLSXTextCell(writer io.Writer, text string) error {
 	units := 0
 	for _, char := range text {
 		units += utf16.RuneLen(char)
-		if units > maxXLSXTextUnits {
-			return fmt.Errorf("XLSX text exceeds %d UTF-16 units: %w", maxXLSXTextUnits, ErrLimit)
+		if units > MaxXLSXCellUTF16Units {
+			return fmt.Errorf("XLSX text exceeds %d UTF-16 units: %w", MaxXLSXCellUTF16Units, ErrLimit)
 		}
 	}
 	if _, err := io.WriteString(writer, `<c t="inlineStr"><is><t xml:space="preserve">`); err != nil {

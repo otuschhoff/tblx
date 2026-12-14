@@ -46,6 +46,28 @@ func TestEncodeCSVTypedAndNeutralized(t *testing.T) {
 	}
 }
 
+func TestValueConstructors(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	if got := TextValue("abc"); got.Kind != KindText || got.Text != "abc" {
+		t.Fatalf("TextValue = %+v", got)
+	}
+	if got := BoolValue(true); got.Kind != KindBool || !got.Bool {
+		t.Fatalf("BoolValue = %+v", got)
+	}
+	if got := NumberValue(3.5); got.Kind != KindNumber || got.Number != 3.5 {
+		t.Fatalf("NumberValue = %+v", got)
+	}
+	if got := IntValue(42); got.Kind != KindNumber || got.Number != 42 {
+		t.Fatalf("IntValue = %+v", got)
+	}
+	if got := TimeValue(now); got.Kind != KindTimestamp || !got.Time.Equal(now) {
+		t.Fatalf("TimeValue(now) = %+v", got)
+	}
+	if got := TimeValue(time.Time{}); got.Kind != KindBlank {
+		t.Fatalf("TimeValue(zero) = %+v, want KindBlank", got)
+	}
+}
+
 func TestEncodeCSVByteLimits(t *testing.T) {
 	sheet := Sheet{Headers: []string{"=hello"}}
 	for name, options := range map[string]EncodeOptions{"output": {MaxBytes: 7}, "prefix": {MaxCSVCellBytes: 6}} {

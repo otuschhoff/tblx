@@ -11,14 +11,25 @@ import (
 	"time"
 )
 
+// Default and spreadsheet format limits applied by [EncodeCSV], [EncodeXLSX], and [ReadXLSX].
 const (
-	maxSheetRows           = 1_048_576
-	maxSheetColumns        = 16_384
-	defaultEncodeBytes     = 64 << 20
-	defaultMaxCells        = 1_000_000
-	defaultMaxCSVCellBytes = 1 << 20
-	minSpreadsheetYear     = 1900
-	maxSpreadsheetYear     = 9999
+	// DefaultMaxBytes limits CSV bytes, XLSX archive bytes, and total uncompressed XLSX bytes.
+	DefaultMaxBytes = 64 << 20
+	// MaxSheetRows is Excel's maximum worksheet row count, including headers.
+	MaxSheetRows = 1_048_576
+	// MaxSheetColumns is Excel's maximum worksheet column count.
+	MaxSheetColumns = 16_384
+	// DefaultMaxCells limits cells across the entire CSV file or workbook.
+	DefaultMaxCells = 1_000_000
+	// DefaultMaxCSVCellBytes limits UTF-8 bytes per CSV cell before quoting, including formula protection.
+	DefaultMaxCSVCellBytes = 1 << 20
+	// MaxXLSXCellUTF16Units limits XLSX text cells to Excel's maximum UTF-16 code-unit length.
+	MaxXLSXCellUTF16Units = 32_767
+)
+
+const (
+	minSpreadsheetYear = 1900
+	maxSpreadsheetYear = 9999
 )
 
 // ErrLimit indicates that a configured or spreadsheet format limit was exceeded.
@@ -45,6 +56,27 @@ type Value struct {
 	Time   time.Time
 }
 
+// TextValue returns a [KindText] spreadsheet cell value.
+func TextValue(value string) Value { return Value{Kind: KindText, Text: value} }
+
+// BoolValue returns a [KindBool] spreadsheet cell value.
+func BoolValue(value bool) Value { return Value{Kind: KindBool, Bool: value} }
+
+// NumberValue returns a [KindNumber] spreadsheet cell value.
+func NumberValue(value float64) Value { return Value{Kind: KindNumber, Number: value} }
+
+// IntValue returns a [KindNumber] spreadsheet cell value from an integer.
+func IntValue(value int) Value { return Value{Kind: KindNumber, Number: float64(value)} }
+
+// TimeValue returns a [KindTimestamp] spreadsheet cell value, or a blank
+// [Value] when t is zero.
+func TimeValue(t time.Time) Value {
+	if t.IsZero() {
+		return Value{}
+	}
+	return Value{Kind: KindTimestamp, Time: t}
+}
+
 // Sheet supplies optional text headers and a synchronous row iterator. Rows may
 // be ragged and the iterator may reuse its row slice after yield returns.
 type Sheet struct {
@@ -69,19 +101,19 @@ type EncodeOptions struct {
 
 func (options EncodeOptions) defaults() EncodeOptions {
 	if options.MaxBytes <= 0 {
-		options.MaxBytes = defaultEncodeBytes
+		options.MaxBytes = DefaultMaxBytes
 	}
-	if options.MaxRows <= 0 || options.MaxRows > maxSheetRows {
-		options.MaxRows = maxSheetRows
+	if options.MaxRows <= 0 || options.MaxRows > MaxSheetRows {
+		options.MaxRows = MaxSheetRows
 	}
-	if options.MaxColumns <= 0 || options.MaxColumns > maxSheetColumns {
-		options.MaxColumns = maxSheetColumns
+	if options.MaxColumns <= 0 || options.MaxColumns > MaxSheetColumns {
+		options.MaxColumns = MaxSheetColumns
 	}
 	if options.MaxCells <= 0 {
-		options.MaxCells = defaultMaxCells
+		options.MaxCells = DefaultMaxCells
 	}
 	if options.MaxCSVCellBytes <= 0 {
-		options.MaxCSVCellBytes = defaultMaxCSVCellBytes
+		options.MaxCSVCellBytes = DefaultMaxCSVCellBytes
 	}
 	return options
 }
